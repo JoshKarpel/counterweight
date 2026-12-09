@@ -24,6 +24,7 @@ from evp import Terminal
 
 from counterweight._graphemes import grapheme_width
 from counterweight._graphemes import graphemes
+from counterweight._graphemes import visible
 from counterweight.elements import Rows
 from counterweight.elements import StyledGrapheme
 from counterweight.geometry import Position
@@ -458,8 +459,9 @@ def cells_for(text: str, columns: int, style: CellStyle) -> tuple[StyledGrapheme
     of another width in all.
     The cells keep libghostty's `columns`, which the program laid its line out by:
     clusters narrower in all are followed by spaces, and ones wider, or with no width, are drawn as spaces.
+    libghostty keeps delete and the C1 controls as printed text, which are drawn as their `visible` symbols.
     """
-    clusters = graphemes(text)
+    clusters = [visible(cluster) for cluster in graphemes(text)]
     width = sum(map(grapheme_width, clusters))
     if not 0 < width <= columns:
         return (StyledGrapheme(grapheme=" ", style=style),) * columns
