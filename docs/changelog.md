@@ -1,5 +1,13 @@
 # Changelog
 
+## Next
+
+### Fixed
+
+- [#471](https://github.com/JoshKarpel/counterweight/pull/471)
+  A program in an `Emulator` that prints delete or a C1 control character no longer crashes its snapshot
+  with a `ValueError`: the character is drawn as its `visible` symbol (`␡` or `�`).
+
 ## `0.2.0`
 
 Released `2026-11-01`
