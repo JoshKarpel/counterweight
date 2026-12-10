@@ -2,7 +2,7 @@
 
 ## `0.2.1`
 
-Released `2026-12-10`
+Released `2026-12-09`
 
 Counterweight `0.2.1` fixes an emulator that crashed when the program in it printed delete or a C1 control character.
 
