@@ -189,7 +189,12 @@ from counterweight.components import Component  # noqa: E402, deferred to avoid 
 @flyweight(maxsize=2**12)
 @dataclass(slots=True, frozen=True, kw_only=True)
 class StyledGrapheme:
-    """One grapheme cluster of text, the style it's drawn with, and how many terminal cells it takes."""
+    """
+    One grapheme cluster of text, the style it's drawn with, and how many terminal cells it takes.
+
+    A control character other than a line break is held as the symbol [`visible`][counterweight.text.visible]
+    draws it as, since writing it to the terminal would run it as a command rather than draw it.
+    """
 
     grapheme: str
     style: CellStyle = _DEFAULT_CELL_STYLE
@@ -198,6 +203,7 @@ class StyledGrapheme:
     def __post_init__(self) -> None:
         if len(self.grapheme) != 1 and len(graphemes(self.grapheme)) != 1:
             raise ValueError(f"A StyledGrapheme holds exactly one grapheme cluster, not {self.grapheme!r}")
+        object.__setattr__(self, "grapheme", visible(self.grapheme))
         object.__setattr__(self, "width", grapheme_width(self.grapheme))
 
 
@@ -218,7 +224,7 @@ class _StyledGraphemes(dict[str, StyledGrapheme]):
         self.style = style
 
     def __missing__(self, grapheme: str) -> StyledGrapheme:
-        cell = self[grapheme] = StyledGrapheme(grapheme=visible(grapheme), style=self.style)
+        cell = self[grapheme] = StyledGrapheme(grapheme=grapheme, style=self.style)
         return cell
 
 

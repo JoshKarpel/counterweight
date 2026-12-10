@@ -48,16 +48,18 @@ def visible(grapheme: str) -> str:
 @lru_cache(maxsize=2**12)
 def grapheme_width(grapheme: str) -> int:
     """
-    How many terminal cells a grapheme cluster takes, as [wcwidth](https://github.com/jquast/wcwidth) measures it:
+    How many terminal cells a grapheme cluster takes as counterweight draws it,
+    as [wcwidth](https://github.com/jquast/wcwidth) measures it:
     0 (zero-width spaces and joiners, bidirectional marks, a combining mark with nothing to combine with),
     1, or 2 (CJK, most emoji, flags).
 
-    A line break takes none. Any other control character raises `ValueError`, since terminals don't draw it;
-    pass it through `visible` first.
+    A line break takes none,
+    and any other control character takes the one cell of the symbol `visible` draws it as.
+    A string of several clusters that holds a control character raises `ValueError`.
     """
     if grapheme in LINE_BREAKS:
         return 0
-    width = wcswidth(grapheme)
+    width = wcswidth(visible(grapheme))
     if width < 0:
-        raise ValueError(f"{grapheme!r} is a control character, which has no width; pass it through visible()")
+        raise ValueError(f"{grapheme!r} is not one grapheme cluster, and holds a control character")
     return width

@@ -1,5 +1,28 @@
 # Changelog
 
+## `0.2.1`
+
+Released `2026-12-09`
+
+Counterweight `0.2.1` measures and draws a control character as its `visible` symbol everywhere,
+so text an app cuts or pads itself, a painter's cells, and the emulator no longer crash on one.
+
+### Fixed
+
+- [#471](https://github.com/JoshKarpel/counterweight/pull/471)
+  `grapheme_width` measures a control character other than a line break
+  as the one cell of the symbol `visible` draws it as, rather than raising `ValueError`,
+  so text measured with it lines up with what a `Text` draws without passing each grapheme through `visible` first.
+  Null, which it measured as no cells, takes one too.
+
+- [#471](https://github.com/JoshKarpel/counterweight/pull/471)
+  `StyledGrapheme` holds a control character other than a line break as its `visible` symbol rather than raising `ValueError`,
+  so a painter can build cells from any text, as a `Text` draws it.
+
+- [#471](https://github.com/JoshKarpel/counterweight/pull/471)
+  A program in an `Emulator` that prints delete or a C1 control character no longer crashes its snapshot
+  with a `ValueError`: the character is drawn as its `visible` symbol (`␡` or `�`).
+
 ## `0.2.0`
 
 Released `2026-11-01`

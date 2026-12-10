@@ -264,6 +264,17 @@ def test_a_cell_measured_wider_here_or_with_no_width_is_drawn_as_spaces_in_libgh
     assert sum(cell.width for cell in line) == 3
 
 
+@pytest.mark.parametrize(
+    ("control", "symbol"),
+    [("\x7f", "␡"), ("\x85", "�"), ("\x9b", "�")],
+    ids=["delete", "next line", "control sequence introducer"],
+)
+def test_a_control_character_libghostty_keeps_as_text_is_drawn_as_its_visible_symbol(control: str, symbol: str) -> None:
+    line = snapshot(f"a{control}b", columns=4, rows=1).lines[0]
+
+    assert [(cell.grapheme, cell.width) for cell in line] == [("a", 1), (symbol, 1), ("b", 1), (" ", 1)]
+
+
 def test_a_cell_measured_narrower_here_is_followed_by_spaces_to_keep_libghosttys_columns() -> None:
     # libghostty gives a two-em dash two columns, and wcwidth one.
     line = snapshot("⸺x", columns=4, rows=1).lines[0]

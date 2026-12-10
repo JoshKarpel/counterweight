@@ -123,9 +123,19 @@ def test_text_replaces_control_characters_but_keeps_line_breaks() -> None:
     ]
 
 
-def test_styled_grapheme_rejects_control_characters() -> None:
-    with pytest.raises(ValueError, match="is a control character"):
-        StyledGrapheme(grapheme="\x1b")
+@pytest.mark.parametrize(
+    ("grapheme", "symbol"),
+    [("\x1b", "\N{SYMBOL FOR ESCAPE}"), ("\x00", "\N{SYMBOL FOR NULL}"), ("\x85", "\N{REPLACEMENT CHARACTER}")],
+    ids=["escape", "null", "c1-control"],
+)
+def test_styled_grapheme_holds_a_control_character_as_its_visible_symbol(grapheme: str, symbol: str) -> None:
+    cell = StyledGrapheme(grapheme=grapheme)
+
+    assert (cell.grapheme, cell.width) == (symbol, 1)
+
+
+def test_styled_grapheme_of_a_control_character_equals_one_of_its_symbol() -> None:
+    assert StyledGrapheme(grapheme="\t") == StyledGrapheme(grapheme="\N{SYMBOL FOR HORIZONTAL TABULATION}")
 
 
 LINE_BREAKS_AND_CLUSTERS = st.lists(

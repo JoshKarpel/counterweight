@@ -39,6 +39,12 @@ def test_graphemes_splits_text_into_clusters(text: str, expected: list[str]) -> 
         ("\N{COMBINING ACUTE ACCENT}", 0),
         ("\n", 0),
         ("\r\n", 0),
+        ("\t", 1),
+        ("\r", 1),
+        ("\x00", 1),
+        ("\x1b", 1),
+        ("\x7f", 1),
+        ("\x85", 1),
     ],
     ids=[
         "ascii",
@@ -52,16 +58,21 @@ def test_graphemes_splits_text_into_clusters(text: str, expected: list[str]) -> 
         "lone-combining-mark",
         "newline",
         "crlf",
+        "tab-as-its-symbol",
+        "lone-carriage-return-as-its-symbol",
+        "null-as-its-symbol",
+        "escape-as-its-symbol",
+        "delete-as-its-symbol",
+        "c1-control-as-the-replacement-character",
     ],
 )
 def test_grapheme_width(grapheme: str, expected: int) -> None:
     assert grapheme_width(grapheme) == expected
 
 
-@pytest.mark.parametrize("grapheme", ["\t", "\x1b", "\x7f", "\x85"])
-def test_grapheme_width_rejects_control_characters(grapheme: str) -> None:
-    with pytest.raises(ValueError, match="is a control character"):
-        grapheme_width(grapheme)
+def test_grapheme_width_rejects_several_clusters_holding_a_control_character() -> None:
+    with pytest.raises(ValueError, match="is not one grapheme cluster"):
+        grapheme_width("a\x1b")
 
 
 @pytest.mark.parametrize(
