@@ -123,9 +123,10 @@ def test_text_replaces_control_characters_but_keeps_line_breaks() -> None:
     ]
 
 
-def test_styled_grapheme_rejects_control_characters() -> None:
+@pytest.mark.parametrize("grapheme", ["\x1b", "\x00", "\x85"])
+def test_styled_grapheme_rejects_control_characters(grapheme: str) -> None:
     with pytest.raises(ValueError, match="is a control character"):
-        StyledGrapheme(grapheme="\x1b")
+        StyledGrapheme(grapheme=grapheme)
 
 
 LINE_BREAKS_AND_CLUSTERS = st.lists(

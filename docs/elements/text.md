@@ -87,7 +87,8 @@ where it would run as a command instead of drawing anything.
 
 The tabs, the escape sequences that would have turned the text red, and the bell at the end
 are each drawn as one symbol, while `\n` and `\r\n` break the lines.
-[`visible`][counterweight.text.visible] gives the symbol a control character is drawn as.
+[`visible`][counterweight.text.visible] gives the symbol a control character is drawn as,
+and [`grapheme_width`][counterweight.text.grapheme_width] measures a control character as that symbol's one cell.
 To color text, use [chunks](#styling-parts-of-the-text) instead of escape sequences.
 To show a program's colored output, run it in a [terminal emulator](../terminals/emulators.md).
 

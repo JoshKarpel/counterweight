@@ -4,9 +4,17 @@
 
 Released `2026-12-09`
 
-Counterweight `0.2.1` fixes an emulator that crashed when the program in it printed delete or a C1 control character.
+Counterweight `0.2.1` measures control characters as the symbols they're drawn as,
+so text an app cuts or pads itself, and the emulator, no longer crash on one.
 
 ### Fixed
+
+- [#471](https://github.com/JoshKarpel/counterweight/pull/471)
+  `grapheme_width` measures a control character other than a line break
+  as the one cell of the symbol `visible` draws it as, rather than raising `ValueError`,
+  so text measured with it lines up with what a `Text` draws without passing each grapheme through `visible` first.
+  Null, which it measured as no cells, takes one too.
+  `StyledGrapheme` still rejects a control character, since the terminal would run it rather than draw it.
 
 - [#471](https://github.com/JoshKarpel/counterweight/pull/471)
   A program in an `Emulator` that prints delete or a C1 control character no longer crashes its snapshot

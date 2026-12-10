@@ -14,7 +14,6 @@ from functools import lru_cache
 
 from counterweight._graphemes import grapheme_width
 from counterweight._graphemes import graphemes
-from counterweight._graphemes import visible
 from counterweight.headless._text_editing import DROPPED_CONTROLS
 from counterweight.headless._text_editing import KEY_EDITS
 from counterweight.headless._text_editing import LINE_BREAKS
@@ -151,7 +150,7 @@ def row_text_end(width: int) -> Target:
 
 def column_of(value: str, row: Row, offset: int) -> int:
     """How many cells the clusters of `row` before `offset` take."""
-    return sum(grapheme_width(visible(cluster)) for cluster in graphemes(value[row.start : offset]))
+    return sum(grapheme_width(cluster) for cluster in graphemes(value[row.start : offset]))
 
 
 def position_in(value: str, row: Row, column: int) -> int:

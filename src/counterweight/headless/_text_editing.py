@@ -22,7 +22,6 @@ from itertools import accumulate
 
 from counterweight._graphemes import grapheme_width
 from counterweight._graphemes import graphemes
-from counterweight._graphemes import visible
 from counterweight.keys import Key
 
 
@@ -68,7 +67,7 @@ def line_clusters(line: str) -> LineClusters:
     clusters = graphemes(line)
     return LineClusters(
         starts=tuple(accumulate((len(cluster) for cluster in clusters), initial=0)),
-        widths=tuple(grapheme_width(visible(cluster)) for cluster in clusters),
+        widths=tuple(grapheme_width(cluster) for cluster in clusters),
     )
 
 

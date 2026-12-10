@@ -198,6 +198,11 @@ class StyledGrapheme:
     def __post_init__(self) -> None:
         if len(self.grapheme) != 1 and len(graphemes(self.grapheme)) != 1:
             raise ValueError(f"A StyledGrapheme holds exactly one grapheme cluster, not {self.grapheme!r}")
+        if visible(self.grapheme) != self.grapheme:
+            raise ValueError(
+                f"{self.grapheme!r} is a control character, which the terminal would run rather than draw;"
+                " pass it through visible()"
+            )
         object.__setattr__(self, "width", grapheme_width(self.grapheme))
 
 
