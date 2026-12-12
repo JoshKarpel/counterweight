@@ -92,6 +92,7 @@ testpaths = ["tests", "src/counterweight", "docs"]
 markers = ["slow"]
 
 asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
 
 # A test stuck in a system call (such as a `tcsetattr` waiting on a pty nobody reads) can't be timed out by asyncio,
 # so dump every thread's traceback and exit, rather than hanging silently until CI cancels the job.
