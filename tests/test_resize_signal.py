@@ -1,5 +1,7 @@
 from collections.abc import Iterator
+from signal import SIG_DFL
 from signal import SIGWINCH
+from signal import getsignal
 from signal import raise_signal
 from signal import signal
 
@@ -41,3 +43,11 @@ def test_stopping_the_resize_signal_puts_back_the_handler_it_replaced(replaced_r
 
     assert events == []
     assert replaced_resizes == [SIGWINCH]
+
+
+def test_stopping_the_resize_signal_puts_back_the_default_for_a_handler_installed_outside_python(
+    replaced_resizes: list[int],
+) -> None:
+    stop_handling_resize_signal(None)
+
+    assert getsignal(SIGWINCH) == SIG_DFL

@@ -29,6 +29,7 @@ from dataclasses import replace
 from datetime import timedelta
 from itertools import chain
 from itertools import groupby
+from signal import SIG_DFL
 from signal import SIGINT
 from signal import SIGWINCH
 from signal import getsignal
@@ -216,7 +217,11 @@ def start_handling_resize_signal(put_event: Callable[[AnyEvent], None]) -> Signa
 
 
 def stop_handling_resize_signal(previous: SignalHandler) -> None:
-    signal(SIGWINCH, previous)
+    """
+    Puts back the `previous` handler `start_handling_resize_signal` returned,
+    or the default one if it was `None`, a handler installed outside Python, which Python can't reinstall.
+    """
+    signal(SIGWINCH, SIG_DFL if previous is None else previous)
 
 
 async def put_each[T](events: AsyncIterable[T], put: Callable[[T], object]) -> None:
