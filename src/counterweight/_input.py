@@ -98,9 +98,18 @@ def read_input(fd: int) -> bytes:
     try:
         return os.read(fd, READ_SIZE)
     except OSError as e:
-        if e.errno == errno.EIO:  # pragma: linux only
+        if is_hang_up(e):  # pragma: linux only
             return b""
         raise
+
+
+def is_hang_up(error: OSError | termios.error) -> bool:
+    """
+    Whether `error`, from reading or writing a terminal or setting its mode, says it hung up,
+    as each of those fails with `EIO` once its other side has closed, except a read on some platforms and sides,
+    which reads nothing.
+    """
+    return error.args[0] == errno.EIO
 
 
 def put_parsed_keys(reader: KeyReader, read: bytes, is_final: bool) -> None:

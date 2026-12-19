@@ -813,16 +813,16 @@ def hanging_up() -> Iterator[HangingUp]:
 
 
 @component
-def hangs_up(terminal: HangingUp, then_draws: bool) -> Text:
-    """Hangs `terminal` up after the first frame, then draws another frame if it `then_draws`."""
+def breaks_output(break_output: Callable[[], object], then_draws: bool) -> Text:
+    """Calls `break_output` after the first frame, then draws another frame if it `then_draws`."""
     count, set_count = use_state(0)
 
-    async def hang_up() -> None:
-        terminal.hang_up()
+    async def break_then_draw() -> None:
+        break_output()
         if then_draws:
             set_count(count + 1)
 
-    use_effect(hang_up, deps=())
+    use_effect(break_then_draw, deps=())
     return Text(content=f"{count}")
 
 
@@ -844,7 +844,7 @@ async def test_an_app_whose_terminal_hangs_up_stops_at_the_end_of_its_input_and_
 
     await wait_for(
         app(
-            hangs_up(hanging_up, then_draws=False),
+            breaks_output(hanging_up.hang_up, then_draws=False),
             output_stream=hanging_up.stream,
             input_stream=hanging_up.stream,
             dimensions=(3, 1),
@@ -864,7 +864,7 @@ async def test_an_app_whose_output_hangs_up_stops_and_puts_its_input_terminal_ba
 
     await wait_for(
         app(
-            hangs_up(hanging_up, then_draws=True),
+            breaks_output(hanging_up.hang_up, then_draws=True),
             output_stream=hanging_up.stream,
             input_stream=terminal.stream,
             dimensions=(3, 1),
@@ -882,19 +882,16 @@ async def test_an_app_that_fails_to_hand_back_its_output_still_hands_back_the_re
     read_end, write_end = os.pipe()
     output = os.fdopen(write_end, "w")
 
-    @component
-    def root() -> Text:
-        count, set_count = use_state(0)
-
-        async def break_output_then_draw() -> None:
-            os.close(read_end)
-            set_count(count + 1)
-
-        use_effect(break_output_then_draw, deps=())
-        return Text(content=f"{count}")
-
     with pytest.raises(BrokenPipeError):
-        await wait_for(app(root(), output_stream=output, input_stream=terminal.stream, dimensions=(3, 1)), TIMEOUT)
+        await wait_for(
+            app(
+                breaks_output(lambda: os.close(read_end), then_draws=True),
+                output_stream=output,
+                input_stream=terminal.stream,
+                dimensions=(3, 1),
+            ),
+            TIMEOUT,
+        )
     # What the app wrote after the pipe broke stays in the stream's buffer, which closing it fails to flush.
     with suppress(BrokenPipeError):
         output.close()

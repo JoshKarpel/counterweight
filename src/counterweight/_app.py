@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import errno
 import gc
 import logging
 import os
@@ -45,6 +44,7 @@ import waxy
 
 from counterweight._border_healing import heal_borders
 from counterweight._context_vars import app_scope
+from counterweight._input import is_hang_up
 from counterweight._input import start_input_control
 from counterweight._input import start_reading_keys
 from counterweight._input import stop_input_control
@@ -313,14 +313,6 @@ def write_flushed(stream: TextIO, text: str) -> None:
     """Writes `text` to `stream` and flushes it, so it reaches the terminal now."""
     stream.write(text)
     stream.flush()
-
-
-def is_hang_up(error: OSError | termios.error) -> bool:
-    """
-    Whether `error`, from writing to a terminal or setting its mode, says it hung up,
-    as every write to it and change of its mode fails once its other side has closed.
-    """
-    return error.args[0] == errno.EIO
 
 
 def start_output(stream: TextIO, viewport: Viewport) -> None:
@@ -713,12 +705,20 @@ async def render_loop(
         for event in parse_input(reply, is_final=True).events:
             event_queue.put_nowait(event)
 
-    def handle_screen_size_change(override: tuple[int, int] | None = None) -> tuple[Component, Paint, int, int]:
+    # The size the last `TerminalResized` gave, which the screen keeps until the next, after a suspension too,
+    # or `None` to size it from `dimensions` or the terminal.
+    resized_to: tuple[int, int] | None = None
+
+    def handle_screen_size_change(resized: TerminalResized | None = None) -> tuple[Component, Paint, int, int]:
+        """Sizes the screen again, to what `resized` says if it's given, and otherwise to the size it last had."""
         nonlocal should_clear
         nonlocal emulator
         nonlocal region_top
+        nonlocal resized_to
 
-        w, h = override or dimensions or terminal_dimensions(output_stream)
+        if resized is not None:
+            resized_to = resized.dimensions
+        w, h = resized_to or dimensions or terminal_dimensions(output_stream)
         should_clear = True
         region_top = region_top.lost()
         if recorder is not None:
@@ -738,17 +738,23 @@ async def render_loop(
             case _ as unreachable:
                 assert_never(unreachable)
 
-    # Whether writing to the terminal or setting its mode found that it hung up, which stops the app.
-    is_hung_up = False
+    # Whether the app stops after the frame it's on, as a `Quit` or a hangup makes it.
+    # Set before the app has its terminal, which a hangup found while handing it back sets.
+    should_quit = False
+
+    def hang_up() -> None:
+        """Stops the app as a `Quit` does, since its terminal hung up, so nothing it draws reaches anyone."""
+        nonlocal should_quit
+        if not should_quit:
+            logger.info("Terminal hung up")
+        should_quit = True
 
     def on_terminal[*Ts](operation: Callable[[*Ts], object], *args: *Ts) -> None:
         """
-        Runs `operation` on the terminal, unless the app is headless,
-        and notes a hangup it finds, rather than raising it, so the app stops as a `Quit` does.
+        Runs `operation` on the terminal, unless the app is headless, and hangs up on a hangup it finds, rather than raising it.
         Every operation is tried even after one finds a hangup,
         since the app's input and output can be different terminals, only one of which hung up.
         """
-        nonlocal is_hung_up
         if headless:
             return
         try:
@@ -756,9 +762,7 @@ async def render_loop(
         except (OSError, termios.error) as error:
             if not is_hang_up(error):
                 raise
-            if not is_hung_up:
-                logger.info("Terminal hung up", extra={"error": repr(error)})
-            is_hung_up = True
+            hang_up()
 
     def write(instructions: str) -> None:
         """Writes `instructions` to the terminal, unless the app is headless, and records them."""
@@ -839,43 +843,30 @@ async def render_loop(
 
         loop.call_soon_threadsafe(apply_quit)
 
-    def start_handling_signals() -> ExitStack:
-        """
-        Handles the signals the caller leaves to the app: an interrupt, if it quits on one,
-        and `SIGWINCH`, unless it hears of resizes from `resizes`.
-        Closing what it returns puts back the handlers it replaced.
-        """
-        handled = ExitStack()
-        if quit_on_interrupt:
-            handled.callback(stop_handling_interrupt_signal, start_handling_interrupt_signal(quit_from_signal))
-        if resizes is None:
-            handled.callback(stop_handling_resize_signal, start_handling_resize_signal(put_event))
-        return handled
-
     def take_terminal() -> ExitStack:
         """
-        Takes the terminal over, unless the app is headless: its mode, the signals the caller leaves to the app,
+        Takes the terminal over, unless the app is headless: its mode, the signals the caller leaves to the app
+        (an interrupt, if it quits on one, and `SIGWINCH`, unless it hears of resizes from `resizes`),
         its output, and its input.
         Closing what it returns hands each back in reverse, each even if handing back one before it fails,
         and a terminal that hung up has nothing to hand back to, which isn't an error.
         """
+        if headless:
+            return ExitStack()
         with ExitStack() as taken:
-            if headless:
-                return taken.pop_all()
             original = start_input_control(stream=input_stream)
             taken.callback(on_terminal, stop_input_control, input_stream, original)
-            taken.enter_context(start_handling_signals())
+            if quit_on_interrupt:
+                taken.callback(stop_handling_interrupt_signal, start_handling_interrupt_signal(quit_from_signal))
+            if resizes is None:
+                taken.callback(stop_handling_resize_signal, start_handling_resize_signal(put_event))
             start_output(stream=output_stream, viewport=viewport)
             taken.callback(on_terminal, stop_output, output_stream, viewport)
             # Last, so it stops first, and can't take input meant for whatever runs on the terminal next.
             taken.callback(stop_reading_keys, start_reading_keys(stream=input_stream, put_event=event_queue.put_nowait))
             return taken.pop_all()
 
-    # What hands the terminal back, while the app has it.
-    terminal = ExitStack()
-
-    # Whether a suspension has handed the terminal back, so a suspend handler that raises an interrupt
-    # doesn't hand it back again: restoring the title a second time would pop a title the app never saved.
+    # Whether a suspension has handed the terminal back, so stopping while suspended doesn't draw or print on it.
     is_suspended = False
 
     print_targets = {name: print_target(stream, output_stream, headless) for name, stream in print_streams.items()}
@@ -951,20 +942,16 @@ async def render_loop(
     # What the recording says the app exited with: 0 once it quits, and 1 if it stops any other way.
     exit_status = 1
 
+    # What hands the terminal back, while the app has it, which a suspension closes and takes again.
+    terminal = take_terminal()
     try:
-        terminal = take_terminal()
         start_capture()
 
         root_component, current_paint, w, h = handle_screen_size_change()
 
-        # The size the last `TerminalResized` gave, which the app keeps after a suspension,
-        # or `None` to size it from `dimensions` or the terminal.
-        resized_to: tuple[int, int] | None = None
-
         should_render = True
         dirty: set[NodeKey] = set()
 
-        should_quit = False
         should_bell = False
         pending_copy: CopyToClipboard | None = None
         pending_screenshots: list[Screenshot] = []
@@ -1183,7 +1170,7 @@ async def render_loop(
                     terminal = take_terminal()
                     start_capture()
 
-                    root_component, current_paint, w, h = handle_screen_size_change(resized_to)
+                    root_component, current_paint, w, h = handle_screen_size_change()
                     rerun_everything()
                     shown_title = None
 
@@ -1356,8 +1343,7 @@ async def render_loop(
 
                 # After the render, so the last frame shows the state the last handlers set,
                 # which stays on the screen after an inline app stops.
-                # A terminal that hung up stops the app too, since nothing it draws reaches anyone.
-                if should_quit or is_hung_up:
+                if should_quit:
                     logger.info("Quitting application...")
                     raise KeyboardInterrupt
 
@@ -1416,15 +1402,14 @@ async def render_loop(
                             dirty.add(key)
                         case ControlSent(control=control):
                             handle_control(control)
-                        case TerminalResized(dimensions=resized_to):
+                        case TerminalResized() as resized:
                             should_render = True
-                            root_component, current_paint, w, h = handle_screen_size_change(resized_to)
+                            root_component, current_paint, w, h = handle_screen_size_change(resized)
                             rerun_everything()
                         case CursorPositionReported(position=position):
                             region_top = region_top.answered(position.y)
                         case InputEnded():
-                            logger.info("Input ended")
-                            handle_control(Quit())
+                            hang_up()
                         case KeyPressed() | Pasted():
                             if recorder is not None:
                                 recorder.input(event)
