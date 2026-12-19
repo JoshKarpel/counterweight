@@ -4,6 +4,7 @@ import gc
 import logging
 import os
 import sys
+from asyncio import CancelledError
 from asyncio import Queue
 from asyncio import QueueEmpty
 from asyncio import TaskGroup
@@ -11,6 +12,7 @@ from asyncio import get_running_loop
 from asyncio import sleep
 from asyncio import timeout
 from collections import deque
+from collections.abc import AsyncIterable
 from collections.abc import Callable
 from collections.abc import Collection
 from collections.abc import Iterable
@@ -18,6 +20,7 @@ from collections.abc import Iterator
 from collections.abc import Mapping
 from collections.abc import Sequence
 from contextlib import AbstractContextManager
+from contextlib import ExitStack
 from contextlib import contextmanager
 from contextlib import nullcontext
 from dataclasses import dataclass
@@ -25,7 +28,6 @@ from dataclasses import replace
 from datetime import timedelta
 from itertools import chain
 from itertools import groupby
-from signal import SIG_DFL
 from signal import SIGINT
 from signal import SIGWINCH
 from signal import getsignal
@@ -202,15 +204,22 @@ def terminal_dimensions(stream: TextIO) -> tuple[int, int]:
     return size.columns or columns, size.lines or rows
 
 
-def start_handling_resize_signal(put_event: Callable[[AnyEvent], None]) -> None:
-    signal(SIGWINCH, lambda _, __: put_event(TerminalResized()))
-
-
-def stop_handling_resize_signal() -> None:
-    signal(SIGWINCH, SIG_DFL)
-
-
 type SignalHandler = Callable[[int, FrameType | None], object] | int | None
+
+
+def start_handling_resize_signal(put_event: Callable[[AnyEvent], None]) -> SignalHandler:
+    """Puts a `TerminalResized` for each `SIGWINCH`, and returns the handler it replaced."""
+    return signal(SIGWINCH, lambda _, __: put_event(TerminalResized()))
+
+
+def stop_handling_resize_signal(previous: SignalHandler) -> None:
+    signal(SIGWINCH, previous)
+
+
+async def put_each[T](events: AsyncIterable[T], put: Callable[[T], object]) -> None:
+    """Puts each of `events` as it arrives, until they end, so an app hears of what its caller sends it."""
+    async for event in events:
+        put(event)
 
 
 def start_handling_interrupt_signal(request_quit: Callable[[], object]) -> SignalHandler:
@@ -467,8 +476,15 @@ async def app(
     stdout: TextIO = sys.stdout,
     stderr: TextIO = sys.stderr,
     capture_output: bool = True,
+    resizes: AsyncIterable[TerminalResized] | None = None,
+    quit_on_interrupt: bool = True,
 ) -> None:
     """
+    Runs the application until it quits, which makes `app` return,
+    or until the task running it is cancelled, which stops it as quitting does,
+    leaving its last frame on the screen and handing the terminal back,
+    and then raises the `CancelledError` out of `app`, as asyncio expects.
+
     Parameters:
         root: The root [component][counterweight.components.component] of the application, already called
             with its arguments, such as `app(root(path))`.
@@ -583,6 +599,21 @@ async def app(
             so a stray `print` or a warning doesn't land in the middle of what the application draws.
             They're put back while it's suspended, and when it stops, which writes out any line left unfinished.
             A program that writes to the terminal itself, rather than through `sys.stdout`, isn't caught.
+        resizes: Where the application hears that its terminal changed size,
+            from a [`TerminalResized`][counterweight.events.TerminalResized] for each change,
+            with the new size, or with none to read the size again from the terminal `output_stream` writes to.
+            Once they end, the application hears of no more resizes, and keeps running.
+            If `None`, an application that isn't headless handles `SIGWINCH`,
+            which the operating system sends the process when its controlling terminal changes size,
+            so an application drawing on a terminal that isn't the process's own,
+            such as one of several sharing a process that serves each connection its own, needs these instead.
+        quit_on_interrupt: If `True`, the default, an application that isn't headless
+            quits on an interrupt (`SIGINT`) sent from outside, such as by `kill -INT`, and `app` returns.
+            A second interrupt, before an application whose render loop is stuck has quit,
+            goes to the handler the application replaced.
+            Pass `False` to leave the interrupt handler alone,
+            as an application sharing its process with others should, since the handler belongs to the whole process.
+            Under `asyncio.run`, an interrupt then cancels the task `asyncio.run` runs.
     """
     async with devlog(levels=app_log_levels(root.func.__module__, log_levels)):
         try:
@@ -604,6 +635,8 @@ async def app(
                 viewport,
                 {"stdout": stdout, "stderr": stderr},
                 capture_output,
+                resizes,
+                quit_on_interrupt,
             )
         except BaseExceptionGroup as group:
             # The render loop's task group wraps even a lone error, which buries it in asyncio's frames
@@ -636,6 +669,8 @@ async def render_loop(
     viewport: Viewport,
     print_streams: Mapping[PrintStream, TextIO],
     capture_output: bool,
+    resizes: AsyncIterable[TerminalResized] | None,
+    quit_on_interrupt: bool,
 ) -> None:
     # Whether the screen may not show the current paint, so the next frame clears it and draws every cell,
     # instead of drawing only the cells that changed.
@@ -762,10 +797,22 @@ async def render_loop(
 
         loop.call_soon_threadsafe(apply_quit)
 
+    def start_handling_signals() -> ExitStack:
+        """
+        Handles the signals the caller leaves to the app: an interrupt, if it quits on one,
+        and `SIGWINCH`, unless it hears of resizes from `resizes`.
+        Closing what it returns puts back the handlers it replaced.
+        """
+        handled = ExitStack()
+        if quit_on_interrupt:
+            handled.callback(stop_handling_interrupt_signal, start_handling_interrupt_signal(quit_from_signal))
+        if resizes is None:
+            handled.callback(stop_handling_resize_signal, start_handling_resize_signal(put_event))
+        return handled
+
     if not headless:
         original = start_input_control(stream=input_stream)
-        previous_interrupt_handler = start_handling_interrupt_signal(request_quit=quit_from_signal)
-        start_handling_resize_signal(put_event=put_event)
+        signals = start_handling_signals()
         key_reader = start_reading_keys(stream=input_stream, put_event=event_queue.put_nowait)
 
     # Whether a suspension has handed the terminal back, so a suspend handler that raises an interrupt
@@ -854,6 +901,10 @@ async def render_loop(
         start_capture()
 
         root_component, current_paint, w, h = handle_screen_size_change()
+
+        # The size the last `TerminalResized` gave, which the app keeps after a suspension,
+        # or `None` to size it from `dimensions` or the terminal.
+        resized_to: tuple[int, int] | None = None
 
         should_render = True
         dirty: set[NodeKey] = set()
@@ -1011,6 +1062,9 @@ async def render_loop(
             return frame_now(include_scrollback=False)
 
         async with task_group:
+            if resizes is not None:
+                task_group.create_task(put_each(resizes, event_queue.put_nowait))
+
             while True:
                 if should_bell:
                     write("\a")
@@ -1057,8 +1111,7 @@ async def render_loop(
                         stop_reading_keys(key_reader)
                         stop_output(stream=output_stream, viewport=viewport)
                         stop_input_control(stream=input_stream, original=original)
-                        stop_handling_resize_signal()
-                        stop_handling_interrupt_signal(previous_interrupt_handler)
+                        signals.close()
                     is_suspended = True
                     print_held()
                     stop_capture()
@@ -1079,13 +1132,12 @@ async def render_loop(
                         recorder.resume()
                     if not headless:
                         original = start_input_control(stream=input_stream)
-                        previous_interrupt_handler = start_handling_interrupt_signal(request_quit=quit_from_signal)
-                        start_handling_resize_signal(put_event=put_event)
+                        signals = start_handling_signals()
                         start_output(stream=output_stream, viewport=viewport)
                         key_reader = start_reading_keys(stream=input_stream, put_event=event_queue.put_nowait)
                     start_capture()
 
-                    root_component, current_paint, w, h = handle_screen_size_change()
+                    root_component, current_paint, w, h = handle_screen_size_change(resized_to)
                     rerun_everything()
                     shown_title = None
 
@@ -1317,9 +1369,9 @@ async def render_loop(
                             dirty.add(key)
                         case ControlSent(control=control):
                             handle_control(control)
-                        case TerminalResized(dimensions=override):
+                        case TerminalResized(dimensions=resized_to):
                             should_render = True
-                            root_component, current_paint, w, h = handle_screen_size_change(override)
+                            root_component, current_paint, w, h = handle_screen_size_change(resized_to)
                             rerun_everything()
                         case CursorPositionReported(position=position):
                             region_top = region_top.answered(position.y)
@@ -1368,12 +1420,15 @@ async def render_loop(
 
                 logger.debug("Handled events", extra={"num_events": num_events_handled})
 
-    except KeyboardInterrupt as ex:
+    # A `Quit` raises `KeyboardInterrupt`, and cancelling the task running the app stops it the same way.
+    except (KeyboardInterrupt, CancelledError) as ex:
         logger.debug(f"Caught {ex!r}")
         exit_status = 0
         # The task group has stopped the effects by now, which can print as they stop.
         if not is_suspended:
             print_sent_while_stopping()
+        if isinstance(ex, CancelledError):
+            raise
     finally:
         logger.info("Application stopping...")
 
@@ -1392,8 +1447,7 @@ async def render_loop(
             stop_reading_keys(key_reader)
             stop_output(stream=output_stream, viewport=viewport)
             stop_input_control(stream=input_stream, original=original)
-            stop_handling_resize_signal()
-            stop_handling_interrupt_signal(previous_interrupt_handler)
+            signals.close()
         # The held prints render the app's components, which can raise, after the terminal is handed back,
         # and before the captured streams write out their unfinished lines, which came after them.
         try:

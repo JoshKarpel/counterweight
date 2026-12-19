@@ -27,6 +27,38 @@ which by default Ctrl+C does.
 It restores the terminal before it returns,
 and before an error raised in a component, a handler or an effect propagates out of it.
 
+## Stopping it
+
+An app stops when something returns `Quit`, which makes `app` return,
+or when the task running it is cancelled.
+Cancelling it stops it as quitting does:
+its effects are cancelled, what they print as they stop is printed,
+an inline app leaves its last frame in the terminal, and a recording ends with an exit of 0.
+Then `app` raises the [`CancelledError`][asyncio.CancelledError], as asyncio expects,
+so an `asyncio.timeout` or a task group around it can tell it was cancelled.
+
+Ctrl+C is a key press, not an interrupt, since the app reads its terminal raw,
+and by default it returns `Quit`.
+An interrupt sent from outside, with `kill -INT`, quits the app too,
+unless `app` is given `quit_on_interrupt=False`,
+in which case the interrupt goes to whatever handler the process has:
+under `asyncio.run`, that cancels the task `asyncio.run` runs.
+
+## Sharing a process with other apps
+
+A signal handler belongs to the whole process, not to one app,
+so `app` handles signals only for an app that has its process's terminal to itself.
+It quits on an interrupt (`SIGINT`),
+and resizes when the process's controlling terminal sends `SIGWINCH`.
+A process that runs several apps at once, each on a terminal of its own,
+such as a server that gives each connection an app, passes each app
+`quit_on_interrupt=False` and `resizes`, an async iterable of
+[`TerminalResized`][counterweight.events.TerminalResized] events.
+Each event carries the terminal's new size,
+or no size, for the app to read it again from the terminal `output_stream` writes to.
+Then `app` installs no signal handlers at all,
+and the server stops an app by cancelling the task that runs it.
+
 ## Where it draws
 
 `app`'s `viewport` says where on the terminal the app draws.
@@ -51,6 +83,7 @@ The rest of `app`'s parameters each belong to a part of the framework, with its 
 | See other libraries' debug logs in the devlog | `log_levels` | [The devlog](performance.md#the-devlog) |
 | Match a font that isn't twice as tall as it is wide | `cell_aspect_ratio` | [Gradients](styles/gradients.md#what-cells-change) |
 | Draw on a terminal other than standard input and output | `input_stream`, `output_stream` | [Running programs](terminals/programs.md) |
+| Share a process with other apps | `resizes`, `quit_on_interrupt` | [Sharing a process](#sharing-a-process-with-other-apps) |
 | Print to streams other than standard output and standard error | `stdout`, `stderr` | [Printing](inline.md#printing) |
 | Leave `sys.stdout` and `sys.stderr` alone | `capture_output` | [Stray prints](inline.md#stray-prints) |
 

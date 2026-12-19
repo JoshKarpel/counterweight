@@ -223,6 +223,39 @@ async def test_a_line_an_effect_prints_as_the_app_stops_is_printed(screen: Scree
     assert screen.shown() == ["stopped", "region", "", ""]
 
 
+async def test_a_line_an_effect_prints_as_the_app_is_cancelled_is_printed(screen: Screen, terminal: Terminal) -> None:
+    started = asyncio.Event()
+
+    @component
+    def stopping() -> Text:
+        async def wait() -> None:
+            started.set()
+            try:
+                await asyncio.Event().wait()
+            finally:
+                print("stopped")
+
+        use_effect(wait, deps=())
+        return Text(content="region")
+
+    running = asyncio.create_task(
+        app(
+            stopping(),
+            output_stream=screen.output,
+            input_stream=terminal.stream,
+            dimensions=(16, 4),
+            viewport=Inline(),
+            stdout=screen.output,
+        )
+    )
+    await asyncio.wait_for(started.wait(), 5)
+    running.cancel()
+
+    with pytest.raises(asyncio.CancelledError):
+        await running
+    assert screen.shown() == ["stopped", "region", "", ""]
+
+
 async def test_controls_other_than_prints_sent_as_the_app_stops_do_nothing(screen: Screen, terminal: Terminal) -> None:
     @component
     def rings() -> Text:

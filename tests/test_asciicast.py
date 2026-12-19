@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import io
 import json
 from collections.abc import Iterable
@@ -59,6 +60,7 @@ from counterweight.events import Receiver
 from counterweight.events import TerminalResized
 from counterweight.geometry import Position
 from counterweight.hooks import use_clock
+from counterweight.hooks import use_effect
 from counterweight.hooks import use_state
 from counterweight.keys import Key
 from counterweight.styles._styles import Color
@@ -372,6 +374,27 @@ async def test_an_app_that_stops_with_an_error_records_an_exit_of_1(tmp_path: Pa
         )
 
     assert read(path)[1][-1][1:] == ["x", "1"]
+
+
+async def test_an_app_that_is_cancelled_records_an_exit_of_0(tmp_path: Path) -> None:
+    path = tmp_path / "x.cast"
+    started = asyncio.Event()
+
+    @component
+    def root() -> Text:
+        async def signal_started() -> None:
+            started.set()
+
+        use_effect(signal_started, deps=())
+        return Text(content="")
+
+    running = asyncio.create_task(app(root(), headless=True, dimensions=(3, 1), recording=Recording(path)))
+    await asyncio.wait_for(started.wait(), 5)
+    running.cancel()
+
+    with pytest.raises(asyncio.CancelledError):
+        await running
+    assert read(path)[1][-1][1:] == ["x", "0"]
 
 
 def test_a_suspension_is_cut_out_of_the_recording_and_marked() -> None:
