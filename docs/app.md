@@ -44,6 +44,15 @@ unless `app` is given `quit_on_interrupt=False`,
 in which case the interrupt goes to whatever handler the process has:
 under `asyncio.run`, that cancels the task `asyncio.run` runs.
 
+An app whose terminal hangs up, as when its window or the connection to it closes,
+stops as quitting does, and `app` returns,
+as soon as it reads the end of its input or fails to write to the terminal.
+A program run in a terminal is usually ended by the `SIGHUP` a hangup sends first,
+but an app whose terminal isn't its process's, such as one of several sharing a process, gets no `SIGHUP`.
+The terminal has gone, so the app hands nothing back to it,
+and what it wrote after the hangup stays in `output_stream`'s buffer,
+so closing the stream raises the `OSError` that flushing it does.
+
 ## Sharing a process with other apps
 
 `app`'s defaults suit an app that has its process's terminal to itself,
@@ -64,8 +73,9 @@ such as a server that gives each connection an app, passes each app:
 
 Then `app` installs no signal handlers of its own,
 though a [`Suspend.to_program`][counterweight.controls.Suspend.to_program] swallows `SIGINT` and `SIGQUIT`
-for the whole process while its program runs,
-and the server stops an app by cancelling the task that runs it.
+for the whole process while its program runs.
+An app stops on its own when its connection's terminal hangs up,
+and the server stops one any other time by cancelling the task that runs it.
 
 ## Where it draws
 

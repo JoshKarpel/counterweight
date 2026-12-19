@@ -30,6 +30,7 @@ from counterweight.controls import Suspend
 from counterweight.controls import ToggleBorderHealing
 from counterweight.elements import Div
 from counterweight.elements import Text
+from counterweight.events import InputEnded
 from counterweight.events import InputEvent
 from counterweight.events import InputResponse
 from counterweight.events import KeyPressed
@@ -439,3 +440,11 @@ async def test_an_error_from_the_resizes_stops_the_app_with_it() -> None:
 
     with pytest.raises(Boom):
         await screen_sizes([Wait(duration=timedelta(seconds=5))], resizes())
+
+
+async def test_input_ending_quits_the_app() -> None:
+    @component
+    def root() -> Text:
+        return Text(content="hi")
+
+    await wait_for(app(root(), headless=True, dimensions=(3, 1), autopilot=[InputEnded()]), 5)
