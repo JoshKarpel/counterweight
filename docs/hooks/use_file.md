@@ -1,8 +1,8 @@
 # `use_file`
 
-`use_file` and `use_file_bytes` keep what a component knows of a file current,
+`use_file`, `use_file_bytes`, and `use_file_text` keep what a component knows of a file current,
 re-running the component whenever the file changes, wherever the change was made.
-`use_file_bytes` returns the file's contents,
+`use_file_bytes` and `use_file_text` return the file's contents,
 for settings the user edits in another program,
 or a credential mounted as a file, which then rotates without restarting the app.
 `use_file` returns the file's status, a `FileStat` that changes exactly when the file does,
@@ -11,8 +11,9 @@ or that hands the file to something that reads it by its path.
 
 Here the settings come from a TOML file, and `e` opens it in the user's editor.
 Nothing reads the file again when the editor exits: each save already showed up as it was made.
-`use_file_bytes` returns bytes, so the component decodes and parses them,
+It uses `use_file_bytes`, so the component decodes and parses the bytes,
 and decides what to show when they don't decode or parse.
+`use_file_text` decodes them for you, and raises when they don't decode (see [Reading](#reading)).
 
 <!-- example: use_file_settings.py:example -->
 
@@ -44,8 +45,8 @@ Each hook reads the file as the component mounts, so the first render has what i
 While there's no file at the path, it returns `None`, until a file is made there.
 It reads again in the render that passes a new path.
 
-`use_file_bytes` reads the whole file each time it changes, on the event loop,
-so it suits files small enough to read between frames, such as settings and secrets.
+`use_file_bytes` and `use_file_text` read the whole file each time it changes, on the event loop,
+so they suit files small enough to read between frames, such as settings and secrets.
 
 A file that can't be read, such as a directory passed to `use_file_bytes`,
 or a path through a file rather than a directory,
@@ -57,8 +58,13 @@ Writers that replace the file instead, by writing a new file and renaming it ove
 never show a reader a partial file.
 Editors save that way, and Kubernetes updates the secrets and config maps it mounts that way.
 
-`use_file_bytes` returns the bytes as they are, so line endings are what the file has:
-`bytes.decode` leaves a `\r\n` as it is, where `Path.read_text` turns it into a `\n`.
+`use_file_text` decodes the bytes as `Path.read_text` does,
+turning `\r\n` and `\r` into `\n` unless `newline` says otherwise.
+Bytes that don't decode raise a `UnicodeDecodeError` from the render that reads them, which fails the app,
+unless `errors` says how to handle them, such as `"replace"`.
+So use it only for files whose writers replace them whole:
+a write made in place can be read partway through a character, which doesn't decode.
+For a file whose writers you don't control, use `use_file_bytes`, and decide what a failed decode shows.
 
 ## Watching
 
@@ -97,4 +103,5 @@ Follow a handful of files this way, not one per row of a long list.
 
 ::: counterweight.hooks.use_file
 ::: counterweight.hooks.use_file_bytes
+::: counterweight.hooks.use_file_text
 ::: counterweight.hooks.FileStat

@@ -22,10 +22,12 @@ from counterweight.elements import Text
 from counterweight.hooks import FileStat
 from counterweight.hooks import use_file
 from counterweight.hooks import use_file_bytes
+from counterweight.hooks import use_file_text
 from counterweight.hooks._files import follow
 from counterweight.hooks._files import watched_directories
 from tests.rendering import TIMEOUT
 from tests.rendering import mounted
+from tests.rendering import state_sets
 
 # Long enough that a test only passes if the filesystem reported the change it waits for.
 NEVER = timedelta(hours=1)
@@ -293,6 +295,85 @@ async def test_use_file_bytes_follows_a_new_path(tmp_path: Path) -> None:
 def test_use_file_bytes_raises_for_a_file_it_cannot_read(tmp_path: Path) -> None:
     with pytest.raises(IsADirectoryError):
         update_shadow(bytes_reader(tmp_path, []), None, NO_LAYOUTS)
+
+
+@component
+def text_reader(path: Path, reads: list[str | None], encoding: str = "utf-8", errors: str = "strict") -> Text:
+    reads.append(use_file_text(path, encoding=encoding, errors=errors))
+    return Text(content="")
+
+
+async def test_use_file_text_decodes_the_file_and_translates_its_line_endings(tmp_path: Path) -> None:
+    path = tmp_path / "settings.toml"
+    path.write_bytes(b'theme = "caf\xc3\xa9"\r\nfont_size = 14\r\n')
+    reads: list[str | None] = []
+
+    async with mounted() as m:
+        await m.render(text_reader(path, reads))
+
+    assert reads[0] == 'theme = "caf\u00e9"\nfont_size = 14\n'
+
+
+async def test_use_file_text_decodes_with_the_encoding_it_is_given(tmp_path: Path) -> None:
+    path = tmp_path / "settings.toml"
+    path.write_bytes(b'theme = "caf\xe9"\n')
+    reads: list[str | None] = []
+
+    async with mounted() as m:
+        await m.render(text_reader(path, reads, encoding="latin-1"))
+
+    assert reads[0] == 'theme = "caf\u00e9"\n'
+
+
+async def test_use_file_text_is_none_while_there_is_no_file(tmp_path: Path) -> None:
+    reads: list[str | None] = []
+
+    async with mounted() as m:
+        await m.render(text_reader(tmp_path / "settings.toml", reads))
+
+    assert reads == [None]
+
+
+async def test_use_file_text_re_renders_with_the_files_new_text(tmp_path: Path) -> None:
+    path = tmp_path / "settings.toml"
+    path.write_text('theme = "dusk"\n')
+    reads: list[str | None] = []
+
+    async with mounted() as m:
+        await m.render(text_reader(path, reads))
+        path.write_text('theme = "dawn"\n')
+        await m.wait_until(lambda: reads[-1] == 'theme = "dawn"\n')
+
+
+async def test_use_file_text_replaces_bytes_that_do_not_decode_when_told_to(tmp_path: Path) -> None:
+    path = tmp_path / "settings.toml"
+    path.write_bytes(b'theme = "caf\xe9"\n')
+    reads: list[str | None] = []
+
+    async with mounted() as m:
+        await m.render(text_reader(path, reads, errors="replace"))
+
+    assert reads[0] == 'theme = "caf\ufffd"\n'
+
+
+async def test_use_file_text_decodes_again_in_the_render_that_passes_a_new_encoding(tmp_path: Path) -> None:
+    path = tmp_path / "settings.toml"
+    path.write_bytes(b'theme = "caf\xe9"\n')
+    reads: list[str | None] = []
+
+    async with mounted() as m:
+        await m.render(text_reader(path, reads, errors="replace"))
+        await m.render(text_reader(path, reads, encoding="latin-1", errors="replace"))
+
+    assert reads == ['theme = "caf\ufffd"\n', 'theme = "caf\u00e9"\n']
+
+
+def test_use_file_text_raises_for_bytes_that_do_not_decode(tmp_path: Path) -> None:
+    path = tmp_path / "settings.toml"
+    path.write_bytes(b'theme = "caf\xe9"\n')
+
+    with state_sets(), pytest.raises(UnicodeDecodeError):
+        update_shadow(text_reader(path, []), None, NO_LAYOUTS)
 
 
 @component

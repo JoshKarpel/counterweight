@@ -9,12 +9,15 @@ from collections.abc import Callable
 from contextlib import aclosing
 from dataclasses import dataclass
 from datetime import timedelta
+from io import BytesIO
+from io import TextIOWrapper
 from pathlib import Path
 from typing import NoReturn
 
 lazy from watchfiles import awatch
 
 from counterweight.hooks._hooks import use_effect
+from counterweight.hooks._hooks import use_memo
 from counterweight.hooks._hooks import use_state
 
 REREAD_INTERVAL = timedelta(seconds=1)
@@ -67,6 +70,44 @@ def use_file_bytes(path: Path) -> bytes | None:
             from the render that mounts the component, or from the app once it's mounted.
     """
     return use_followed(path, Path.read_bytes)
+
+
+def use_file_text(
+    path: Path, encoding: str = "utf-8", errors: str = "strict", newline: str | None = None
+) -> str | None:
+    r"""
+    The contents of the file at `path` as text, kept current as it changes,
+    decoded from what [`use_file_bytes`][counterweight.hooks.use_file_bytes] reads as `Path.read_text` decodes a file.
+    Use it for files whose writers replace them whole, by renaming a new file over the old one,
+    since a write made in place can be read halfway, partway through a character.
+    See [Reading](../hooks/use_file.md#reading).
+
+    Parameters:
+        path: The file to read.
+        encoding: How the file's bytes decode, as [`Path.read_text`][pathlib.Path.read_text] takes it.
+        errors: What to do with bytes that don't decode, as `Path.read_text` takes it,
+            such as `"replace"` to show them as `\ufffd` rather than raise.
+        newline: How line endings translate, as `Path.read_text` takes it:
+            `None` turns `\r\n` and `\r` into `\n`.
+
+    Returns:
+        The file's text, or `None` while there's no file at `path`.
+            The component re-runs whenever the file's bytes change.
+
+    Raises:
+        OSError: As `use_file_bytes` raises it.
+        UnicodeDecodeError: If `errors` is `"strict"` and the file's bytes don't decode,
+            from the render that reads them.
+    """
+    contents = use_file_bytes(path)
+    return use_memo(lambda: decode(contents, encoding, errors, newline), deps=(contents, encoding, errors, newline))
+
+
+def decode(contents: bytes | None, encoding: str, errors: str, newline: str | None) -> str | None:
+    """`contents` decoded through the same `TextIOWrapper` that `Path.read_text` reads a file through."""
+    if contents is None:
+        return None
+    return TextIOWrapper(BytesIO(contents), encoding=encoding, errors=errors, newline=newline).read()
 
 
 @dataclass(frozen=True, slots=True)
