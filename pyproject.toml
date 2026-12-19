@@ -43,6 +43,7 @@ dependencies = [
     "mdit-py-plugins>=0.5",
     "pillow>=13",
     "evp>=0.1.0",
+    "watchfiles>=0.19",
 ]
 
 [dependency-groups]
@@ -51,7 +52,6 @@ dev = [
     "pre-commit-hooks>=6.0.0",
     "check-jsonschema>=0.38.0",
     "zizmor>=1.30.0",
-    "watchfiles>=0.19",
     "pytest>=9.0",
     "pytest-cov>=3",
     "pytest-xdist>=3",
