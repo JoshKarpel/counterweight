@@ -126,33 +126,32 @@ async def follow[T](
     path: Path,
     read: Callable[[], T],
     on_read: Callable[[T], object],
-    directories: Callable[[Path], frozenset[Path]] = watched_directories,
     reread: timedelta = REREAD_INTERVAL,
 ) -> NoReturn:
     """
-    Passes `on_read` what `read` returns now, and again whenever something changes in the `directories` of `path`,
+    Passes `on_read` what `read` returns now, and again whenever something changes in the watched directories of `path`,
     or `reread` passes without a change, which catches what the filesystem doesn't report,
-    such as a change in the moment before the watch starts, or on a network filesystem.
+    such as a change in the moment before the watch starts, on a network filesystem,
+    or in a directory the app can enter but not list, which it can't watch.
     """
     while True:
-        watching = directories(path)
+        watching = watched_directories(path)
         # Read right before the watch starts, with nothing awaited in between,
         # so only another process or thread can change the file between them, for `reread` to catch.
         on_read(read())
-        try:
-            async with aclosing(
-                awatch(
-                    *watching,
-                    watch_filter=None,
-                    recursive=False,
-                    rust_timeout=reread // timedelta(milliseconds=1),
-                    yield_on_timeout=True,
-                )
-            ) as changes:
-                async for _ in changes:
-                    on_read(read())
-                    if directories(path) != watching:
-                        break
-        except FileNotFoundError:
-            # A directory went away between finding it and watching it, so find the directories again.
-            continue
+        async with aclosing(
+            awatch(
+                *watching,
+                watch_filter=None,
+                recursive=False,
+                rust_timeout=reread // timedelta(milliseconds=1),
+                yield_on_timeout=True,
+                # Skips a directory it can't list, or one gone before the watch starts, rather than raising;
+                # the next reread finds the directories again.
+                ignore_permission_denied=True,
+            )
+        ) as changes:
+            async for _ in changes:
+                on_read(read())
+                if watched_directories(path) != watching:
+                    break

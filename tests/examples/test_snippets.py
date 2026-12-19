@@ -340,6 +340,15 @@ async def test_the_settings_say_when_there_is_no_settings_file(tmp_path: Path) -
     assert shown.splitlines()[2] == "│ No settings yet            │"
 
 
+async def test_the_settings_show_a_date(tmp_path: Path) -> None:
+    path = tmp_path / "settings.toml"
+    path.write_text("updated = 2024-03-05\n")
+
+    shown = await screen(use_file_settings.settings(path), dimensions=(30, 4))
+
+    assert shown.splitlines()[2] == '│ updated = "2024-03-05"     │'
+
+
 async def test_the_settings_say_when_the_settings_file_does_not_parse(tmp_path: Path) -> None:
     path = tmp_path / "settings.toml"
     path.write_text("theme = [unclosed\n")

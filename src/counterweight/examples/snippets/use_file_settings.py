@@ -35,7 +35,7 @@ def describe(text: str | None) -> tuple[str, ...]:
     if text is None:
         return ("No settings yet",)
     try:
-        return tuple(f"{key} = {json.dumps(value)}" for key, value in tomllib.loads(text).items())
+        return tuple(f"{key} = {json.dumps(value, default=str)}" for key, value in tomllib.loads(text).items())
     except tomllib.TOMLDecodeError as error:
         return (f"Can't read the settings: {error}",)
 

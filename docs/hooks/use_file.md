@@ -39,7 +39,8 @@ That way it sees each of the ways a file changes:
 - An edit to the file a symlink links to, in whatever directory it's in.
 
 It also reads the file again each second nothing changes,
-which catches a change the filesystem doesn't report, such as one on a network filesystem.
+which catches a change the filesystem doesn't report, such as one on a network filesystem,
+or one in a directory the app can enter but not list, which it can't watch.
 The component re-runs only when the contents differ from what it last had.
 
 Each mounted hook holds its own watch.

@@ -6,13 +6,10 @@ from asyncio import create_task
 from asyncio import wait_for
 from collections.abc import AsyncIterator
 from collections.abc import Callable
-from collections.abc import Iterator
 from contextlib import asynccontextmanager
 from contextlib import suppress
 from datetime import timedelta
-from itertools import chain
 from itertools import count
-from itertools import repeat
 from pathlib import Path
 
 import pytest
@@ -46,7 +43,6 @@ def read_or_none(path: Path) -> Callable[[], bytes | None]:
 async def following[T](
     path: Path,
     read: Callable[[], T],
-    directories: Callable[[Path], frozenset[Path]] = watched_directories,
     reread: timedelta = NEVER,
 ) -> AsyncIterator[Queue[T]]:
     """
@@ -54,7 +50,7 @@ async def following[T](
     The first read arrives once the watch has started, so a change made after it is one the watch sees.
     """
     reads: Queue[T] = Queue()
-    task: Task[None] = create_task(follow(path, read, reads.put_nowait, directories=directories, reread=reread))
+    task: Task[None] = create_task(follow(path, read, reads.put_nowait, reread=reread))
     try:
         yield reads
     finally:
@@ -185,15 +181,20 @@ async def test_follow_reads_again_after_reread_passes_without_a_change(tmp_path:
         await read_until(reads, 1)
 
 
-async def test_follow_finds_the_directories_again_when_one_is_gone_before_it_is_watched(tmp_path: Path) -> None:
-    path = tmp_path / "token"
+async def test_follow_rereads_a_file_in_a_directory_it_can_enter_but_not_list(tmp_path: Path) -> None:
+    locked = tmp_path / "locked"
+    locked.mkdir()
+    path = locked / "token"
     path.write_bytes(b"first")
-    found: Iterator[frozenset[Path]] = chain([frozenset({tmp_path / "gone"})], repeat(frozenset({tmp_path})))
+    locked.chmod(0o311)
 
-    async with following(path, read_or_none(path), directories=lambda _: next(found)) as reads:
-        await read_until(reads, b"first")
-        path.write_bytes(b"second")
-        await read_until(reads, b"second")
+    try:
+        async with following(path, read_or_none(path), reread=timedelta(milliseconds=10)) as reads:
+            await read_until(reads, b"first")
+            path.write_bytes(b"second")
+            await read_until(reads, b"second")
+    finally:
+        locked.chmod(0o755)
 
 
 def test_watched_directories_of_a_file_are_its_directory(tmp_path: Path) -> None:
