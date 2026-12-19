@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import errno
 import logging
 import os
 import termios
@@ -14,6 +15,7 @@ from typing import TextIO
 
 from counterweight._input_parsing import parse_input
 from counterweight.events import AnyEvent
+from counterweight.events import InputEnded
 
 logger = logging.getLogger(__name__)
 
@@ -73,15 +75,41 @@ def stop_reading_keys(reader: KeyReader) -> None:
 def read_keys(reader: KeyReader) -> None:
     """
     Read the input waiting on `reader`'s stream and put each input parsed from it.
-    At the end of the input, stop reading the stream, since it stays readable and the event loop would call this forever.
+    At the end of the input, which a terminal reaches only when it hangs up,
+    stop reading the stream, since it stays readable and the event loop would call this forever,
+    and put `InputEnded`.
     """
-    read = os.read(reader.stream.fileno(), READ_SIZE)
+    read = read_input(reader.stream.fileno())
 
     if not read:
         stop_reading_keys(reader)
+        reader.put_event(InputEnded())
         return
 
     put_parsed_keys(reader, read, is_final=False)
+
+
+def read_input(fd: int) -> bytes:
+    """
+    The next read of the input waiting on `fd`, `b""` at its end,
+    which a terminal whose other side has closed reads as nothing, or fails with `EIO`, by platform and side.
+    Raises any other error reading.
+    """
+    try:
+        return os.read(fd, READ_SIZE)
+    except OSError as e:
+        if is_hang_up(e):  # pragma: linux only
+            return b""
+        raise
+
+
+def is_hang_up(error: OSError | termios.error) -> bool:
+    """
+    Whether `error`, from reading or writing a terminal or setting its mode, says it hung up,
+    as each of those fails with `EIO` once its other side has closed, except a read on some platforms and sides,
+    which reads nothing.
+    """
+    return error.args[0] == errno.EIO
 
 
 def put_parsed_keys(reader: KeyReader, read: bytes, is_final: bool) -> None:

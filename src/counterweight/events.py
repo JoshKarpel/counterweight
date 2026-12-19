@@ -24,7 +24,8 @@ class _Event:
 class TerminalResized(_Event):
     """
     The terminal changed size, so the app lays out and draws the whole screen again.
-    The app sends itself one when the terminal reports a resize, and an autopilot can send one to resize a headless app.
+    The app sends itself one when the terminal reports a resize, or takes one from the `resizes` `app` was given,
+    and an autopilot can send one to resize a headless app.
     """
 
     dimensions: tuple[int, int] | None = None
@@ -229,6 +230,14 @@ class CursorPositionReported(_Event):
     position: Position
 
 
+@dataclass(frozen=True, slots=True)
+class InputEnded(_Event):
+    """
+    The terminal the app reads hung up, so no more input is coming,
+    which stops the app as a `Quit` does, as a hangup's `SIGHUP` ends a program run in a terminal.
+    """
+
+
 MouseEvent = (
     MouseMoved | MouseDown | MouseUp | MouseScrolledDown | MouseScrolledUp | MouseScrolledLeft | MouseScrolledRight
 )
@@ -310,7 +319,17 @@ def response_controls(response: InputResponse) -> tuple[AnyControl, ...] | None:
             return (response,)
 
 
-AnyEvent = TerminalResized | KeyPressed | Pasted | StateSet | ControlSent | MouseEvent | Dummy | CursorPositionReported
+AnyEvent = (
+    TerminalResized
+    | KeyPressed
+    | Pasted
+    | StateSet
+    | ControlSent
+    | MouseEvent
+    | Dummy
+    | CursorPositionReported
+    | InputEnded
+)
 """Any event the app handles, which an autopilot can send it beside controls."""
 
 
