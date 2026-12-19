@@ -857,6 +857,42 @@ async def test_an_app_whose_terminal_hangs_up_stops_at_the_end_of_its_input_and_
     assert sys.stdout is stdout
 
 
+async def test_an_app_whose_terminal_hangs_up_while_it_is_suspended_stops_when_it_resumes(
+    hanging_up: HangingUp, replaced_interrupts: list[int]
+) -> None:
+    stdout = sys.stdout
+
+    await wait_for(
+        app(
+            hi(),
+            output_stream=hanging_up.stream,
+            input_stream=hanging_up.stream,
+            dimensions=(3, 1),
+            autopilot=[Suspend(handler=lambda streams: hanging_up.hang_up())],
+        ),
+        TIMEOUT,
+    )
+    raise_signal(SIGINT)
+
+    assert replaced_interrupts == [SIGINT]
+    assert sys.stdout is stdout
+
+
+async def test_an_app_that_fails_to_take_its_terminal_raises_the_error_and_takes_nothing(
+    replaced_interrupts: list[int],
+) -> None:
+    stdout = sys.stdout
+    read_end, write_end = os.pipe()
+    os.close(write_end)
+
+    with os.fdopen(read_end) as not_a_terminal, pytest.raises(termios.error):
+        await wait_for(app(hi(), output_stream=Output(), input_stream=not_a_terminal, dimensions=(3, 1)), TIMEOUT)
+    raise_signal(SIGINT)
+
+    assert replaced_interrupts == [SIGINT]
+    assert sys.stdout is stdout
+
+
 async def test_an_app_whose_output_hangs_up_stops_and_puts_its_input_terminal_back(
     terminal: Terminal, hanging_up: HangingUp
 ) -> None:

@@ -850,21 +850,31 @@ async def render_loop(
         its output, and its input.
         Closing what it returns hands each back in reverse, each even if handing back one before it fails,
         and a terminal that hung up has nothing to hand back to, which isn't an error.
+        A terminal that hung up before it's taken, such as while a suspension's program ran, hangs the app up,
+        and leaves nothing taken.
         """
         if headless:
             return ExitStack()
-        with ExitStack() as taken:
-            original = start_input_control(stream=input_stream)
-            taken.callback(on_terminal, stop_input_control, input_stream, original)
-            if quit_on_interrupt:
-                taken.callback(stop_handling_interrupt_signal, start_handling_interrupt_signal(quit_from_signal))
-            if resizes is None:
-                taken.callback(stop_handling_resize_signal, start_handling_resize_signal(put_event))
-            start_output(stream=output_stream, viewport=viewport)
-            taken.callback(on_terminal, stop_output, output_stream, viewport)
-            # Last, so it stops first, and can't take input meant for whatever runs on the terminal next.
-            taken.callback(stop_reading_keys, start_reading_keys(stream=input_stream, put_event=event_queue.put_nowait))
-            return taken.pop_all()
+        try:
+            with ExitStack() as taken:
+                original = start_input_control(stream=input_stream)
+                taken.callback(on_terminal, stop_input_control, input_stream, original)
+                if quit_on_interrupt:
+                    taken.callback(stop_handling_interrupt_signal, start_handling_interrupt_signal(quit_from_signal))
+                if resizes is None:
+                    taken.callback(stop_handling_resize_signal, start_handling_resize_signal(put_event))
+                start_output(stream=output_stream, viewport=viewport)
+                taken.callback(on_terminal, stop_output, output_stream, viewport)
+                # Last, so it stops first, and can't take input meant for whatever runs on the terminal next.
+                taken.callback(
+                    stop_reading_keys, start_reading_keys(stream=input_stream, put_event=event_queue.put_nowait)
+                )
+                return taken.pop_all()
+        except (OSError, termios.error) as error:
+            if not is_hang_up(error):
+                raise
+            hang_up()
+            return ExitStack()
 
     # Whether a suspension has handed the terminal back, so stopping while suspended doesn't draw or print on it.
     is_suspended = False
