@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import os
 from asyncio import Queue
 from asyncio import Task
 from asyncio import create_task
@@ -18,8 +19,9 @@ from counterweight._layout import NO_LAYOUTS
 from counterweight._shadow import update_shadow
 from counterweight.components import component
 from counterweight.elements import Text
+from counterweight.hooks import FileStat
+from counterweight.hooks import use_file
 from counterweight.hooks import use_file_bytes
-from counterweight.hooks import use_file_text
 from counterweight.hooks._files import follow
 from counterweight.hooks._files import watched_directories
 from tests.rendering import TIMEOUT
@@ -229,14 +231,6 @@ def bytes_reader(path: Path, reads: list[bytes | None]) -> Text:
     return Text(content="")
 
 
-@component
-def text_reader(
-    path: Path, reads: list[str | None], encoding: str = "utf-8", errors: str = "strict", newline: str | None = None
-) -> Text:
-    reads.append(use_file_text(path, encoding=encoding, errors=errors, newline=newline))
-    return Text(content="")
-
-
 async def test_use_file_bytes_has_the_contents_on_the_first_render(tmp_path: Path) -> None:
     path = tmp_path / "token"
     path.write_bytes(b"\x00secret")
@@ -301,67 +295,79 @@ def test_use_file_bytes_raises_for_a_file_it_cannot_read(tmp_path: Path) -> None
         update_shadow(bytes_reader(tmp_path, []), None, NO_LAYOUTS)
 
 
-@pytest.mark.parametrize(
-    ("contents", "encoding", "errors", "newline", "text"),
-    [
-        (b"caf\xc3\xa9", "utf-8", "strict", None, "café"),
-        (b"caf\xe9", "latin-1", "strict", None, "café"),
-        (b"caf\xe9", "utf-8", "replace", None, "caf\N{REPLACEMENT CHARACTER}"),
-        (b"one\r\ntwo\rthree\n", "utf-8", "strict", None, "one\ntwo\nthree\n"),
-        (b"one\r\ntwo\rthree\n", "utf-8", "strict", "", "one\r\ntwo\rthree\n"),
-    ],
-)
-async def test_use_file_text_reads_as_path_read_text_does(
-    tmp_path: Path, contents: bytes, encoding: str, errors: str, newline: str | None, text: str
-) -> None:
-    path = tmp_path / "settings.toml"
-    path.write_bytes(contents)
-    reads: list[str | None] = []
+@component
+def stat_reader(path: Path, reads: list[FileStat | None]) -> Text:
+    reads.append(use_file(path))
+    return Text(content="")
+
+
+# A time with nanoseconds in it, in 2023.
+SAVED_NS = 1_700_000_000_123_456_789
+
+
+async def test_use_file_has_the_status_on_the_first_render(tmp_path: Path) -> None:
+    path = tmp_path / "access.log"
+    path.write_bytes(b"GET /health 200\n")
+    os.utime(path, ns=(SAVED_NS, SAVED_NS))
+    reads: list[FileStat | None] = []
 
     async with mounted() as m:
-        await m.render(text_reader(path, reads, encoding=encoding, errors=errors, newline=newline))
+        await m.render(stat_reader(path, reads))
 
-    assert reads == [text]
+    assert reads[0] == FileStat.of(path)
+    assert (reads[0].size, reads[0].mtime_ns) == (16, SAVED_NS)
 
 
-async def test_use_file_text_is_none_while_there_is_no_file(tmp_path: Path) -> None:
-    reads: list[str | None] = []
+async def test_use_file_is_none_while_there_is_no_file(tmp_path: Path) -> None:
+    reads: list[FileStat | None] = []
 
     async with mounted() as m:
-        await m.render(text_reader(tmp_path / "settings.toml", reads))
+        await m.render(stat_reader(tmp_path / "access.log", reads))
 
     assert reads == [None]
 
 
-async def test_use_file_text_re_renders_with_the_files_new_text(tmp_path: Path) -> None:
-    path = tmp_path / "settings.toml"
-    path.write_text("first")
-    reads: list[str | None] = []
+async def test_use_file_re_renders_with_the_status_of_the_changed_file(tmp_path: Path) -> None:
+    path = tmp_path / "access.log"
+    path.write_bytes(b"GET /health 200\n")
+    reads: list[FileStat | None] = []
 
     async with mounted() as m:
-        await m.render(text_reader(path, reads))
-        path.write_text("second")
-        await m.wait_until(lambda: reads[-1] == "second")
+        await m.render(stat_reader(path, reads))
+        with path.open("ab") as log:
+            log.write(b"GET /items 200\n")
+        await m.wait_until(lambda: reads[-1] is not None and reads[-1].size == 31)
 
 
-async def test_use_file_text_reads_again_in_the_render_that_changes_the_encoding(tmp_path: Path) -> None:
-    path = tmp_path / "settings.toml"
-    path.write_bytes(b"caf\xc3\xa9")
-    reads: list[str | None] = []
+def test_use_file_raises_for_a_path_through_a_file(tmp_path: Path) -> None:
+    (tmp_path / "access.log").write_bytes(b"")
 
-    async with mounted() as m:
-        await m.render(text_reader(path, reads))
-        await m.render(text_reader(path, reads, encoding="latin-1"))
-
-    assert reads == ["café", "cafÃ©"]
+    with pytest.raises(NotADirectoryError):
+        update_shadow(stat_reader(tmp_path / "access.log" / "nested", []), None, NO_LAYOUTS)
 
 
-def test_use_file_text_raises_for_bytes_that_do_not_decode(tmp_path: Path) -> None:
-    path = tmp_path / "settings.toml"
-    path.write_bytes(b"caf\xe9")
+def test_file_stats_differ_when_the_file_changes_within_the_same_second(tmp_path: Path) -> None:
+    path = tmp_path / "access.log"
+    path.write_bytes(b"first")
+    os.utime(path, ns=(SAVED_NS, SAVED_NS))
+    before = path.stat(), FileStat.of(path)
+    os.utime(path, ns=(SAVED_NS, SAVED_NS + 1))
+    after = path.stat(), FileStat.of(path)
 
-    with pytest.raises(UnicodeDecodeError):
-        update_shadow(text_reader(path, []), None, NO_LAYOUTS)
+    assert before[0] == after[0]
+    assert before[1] != after[1]
+
+
+def test_file_stats_are_equal_when_only_the_access_time_changes(tmp_path: Path) -> None:
+    path = tmp_path / "access.log"
+    path.write_bytes(b"first")
+    os.utime(path, ns=(SAVED_NS, SAVED_NS))
+    before = path.stat(), FileStat.of(path)
+    os.utime(path, ns=(SAVED_NS + 5_000_000_000, SAVED_NS))
+    after = path.stat(), FileStat.of(path)
+
+    assert before[0] != after[0]
+    assert before[1] == after[1]
 
 
 def test_the_kubernetes_swap_leaves_the_secret_reading_the_new_contents(tmp_path: Path) -> None:

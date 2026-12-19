@@ -22,7 +22,7 @@ from counterweight.events import KeyPressed
 from counterweight.events import Receiver
 from counterweight.hooks import Ref
 from counterweight.hooks import use_effect
-from counterweight.hooks import use_file_text
+from counterweight.hooks import use_file_bytes
 from counterweight.hooks import use_focus
 from counterweight.hooks import use_memo
 from counterweight.hooks import use_ref
@@ -31,20 +31,21 @@ from counterweight.styles.utilities import *
 # --8<-- [start:example]
 
 
-def describe(text: str | None) -> tuple[str, ...]:
-    if text is None:
+def describe(contents: bytes | None) -> tuple[str, ...]:
+    if contents is None:
         return ("No settings yet",)
     try:
-        return tuple(f"{key} = {json.dumps(value, default=str)}" for key, value in tomllib.loads(text).items())
-    except tomllib.TOMLDecodeError as error:
+        parsed = tomllib.loads(contents.decode())
+    except (UnicodeDecodeError, tomllib.TOMLDecodeError) as error:
         return (f"Can't read the settings: {error}",)
+    return tuple(f"{key} = {json.dumps(value, default=str)}" for key, value in parsed.items())
 
 
 @component
 def settings(path: Path) -> Div:
     use_focus(auto_focus=True)
-    text = use_file_text(path)
-    lines = use_memo(lambda: describe(text), deps=(text,))
+    contents = use_file_bytes(path)
+    lines = use_memo(lambda: describe(contents), deps=(contents,))
 
     def on_input(event: InputEvent, _: Receiver) -> InputResponse:
         match event:

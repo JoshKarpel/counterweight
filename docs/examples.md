@@ -15,7 +15,7 @@ An example is one of two kinds:
 | Runs | Its one root | One or more roots, the first by default |
 | Copying it gives you | A starting point for an app | A pattern to paste into one |
 
-The apps are a [to-do list](index.md#quick-start), a chat, a Markdown viewer, a terminal multiplexer,
+The apps are a [to-do list](index.md#quick-start), a chat, a Markdown viewer, a log tail, a terminal multiplexer,
 Wordle, and a presentation whose slides run commands; the [home page](index.md#showcase) shows them.
 
 ## Running, reading and copying them
@@ -28,8 +28,8 @@ counterweight examples list
 
 ```text
 chat                         Chat
+log-tail                     Log tail
 markdown-viewer              Markdown viewer
-multiplexer                  Terminal multiplexer
 ...
 box-model                    The box model
 ...

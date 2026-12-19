@@ -1,5 +1,6 @@
+from counterweight.hooks._files import FileStat
+from counterweight.hooks._files import use_file
 from counterweight.hooks._files import use_file_bytes
-from counterweight.hooks._files import use_file_text
 from counterweight.hooks._hooks import ControlSender
 from counterweight.hooks._hooks import Focus
 from counterweight.hooks._hooks import Hovered
@@ -38,6 +39,7 @@ __all__ = [
     "Deps",
     "DuplicateUseFocus",
     "Editor",
+    "FileStat",
     "Focus",
     "Getter",
     "Hovered",
@@ -54,8 +56,8 @@ __all__ = [
     "use_clock",
     "use_controls",
     "use_effect",
+    "use_file",
     "use_file_bytes",
-    "use_file_text",
     "use_focus",
     "use_hovered",
     "use_loop",

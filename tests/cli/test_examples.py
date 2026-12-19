@@ -38,7 +38,7 @@ def test_list_shows_each_examples_name_and_title_with_the_apps_first() -> None:
 
     assert (code, names[:2], "box-model" in names, out.splitlines()[0].split(maxsplit=1)[1]) == (
         0,
-        ["chat", "markdown-viewer"],
+        ["chat", "log-tail"],
         True,
         "Chat",
     )

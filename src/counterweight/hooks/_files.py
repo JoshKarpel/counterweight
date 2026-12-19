@@ -1,5 +1,5 @@
 """
-The hooks that give a component a file's contents and keep them current as the file changes,
+The hooks that keep what a component knows of a file current as the file changes,
 the only hooks that touch the filesystem, and so the only part of `hooks` that imports watchfiles.
 """
 
@@ -20,10 +20,37 @@ from counterweight.hooks._hooks import use_state
 REREAD_INTERVAL = timedelta(seconds=1)
 
 
+def use_file(path: Path) -> FileStat | None:
+    """
+    The status of the file at `path`, kept current as it changes,
+    for a component that shows when a file was saved or how large it is,
+    or that acts on each change in an effect whose deps hold it,
+    such as reading the end of a growing log.
+    [`use_file_bytes`][counterweight.hooks.use_file_bytes] reads the whole file instead.
+    See [Watching](../hooks/use_file.md#watching) for which changes it notices.
+
+    Parameters:
+        path: The file to follow.
+            A change to it takes the new file's status in that render.
+
+    Returns:
+        The file's status, taken as the component mounts, so the first render has it,
+            or `None` while there's no file at `path`.
+            The component re-runs whenever it changes.
+
+    Raises:
+        OSError: If the file's status can't be taken, such as when part of `path` is a file rather than a directory,
+            from the render that mounts the component, or from the app once it's mounted.
+    """
+    return use_followed(path, FileStat.of)
+
+
 def use_file_bytes(path: Path) -> bytes | None:
     """
     The contents of the file at `path`, kept current as it changes,
     so a component that shows a file, or a secret or setting read from one, always has the latest.
+    It returns bytes, so the component decodes and parses them as it chooses,
+    and decides what to show when they don't decode or parse.
     See [Watching](../hooks/use_file.md#watching) for which changes it notices.
 
     Parameters:
@@ -39,70 +66,82 @@ def use_file_bytes(path: Path) -> bytes | None:
         OSError: If the file exists but can't be read, such as when it's a directory or permission is denied,
             from the render that mounts the component, or from the app once it's mounted.
     """
-    return use_file_contents(path, path.read_bytes, (path,))
+    return use_followed(path, Path.read_bytes)
 
 
-def use_file_text(
-    path: Path, encoding: str = "utf-8", errors: str = "strict", newline: str | None = None
-) -> str | None:
-    r"""
-    The contents of the file at `path` as text, kept current as it changes,
-    as [`use_file_bytes`][counterweight.hooks.use_file_bytes] keeps its bytes.
-
-    Parameters:
-        path: The file to read.
-        encoding: How the file's bytes decode, as [`Path.read_text`][pathlib.Path.read_text] takes it.
-        errors: What to do with bytes that don't decode, as `Path.read_text` takes it.
-        newline: How line endings translate, as `Path.read_text` takes it:
-            `None` turns `\r\n` and `\r` into `\n`.
-            A change to any of these reads the file again in that render.
-
-    Returns:
-        The file's text, or `None` while there's no file at `path`.
-
-    Raises:
-        OSError: As `use_file_bytes` raises it.
-        UnicodeDecodeError: If `errors` is `"strict"` and the file's bytes don't decode, when they're read.
+@dataclass(frozen=True, slots=True)
+class FileStat:
     """
-    return use_file_contents(
-        path,
-        lambda: path.read_text(encoding=encoding, errors=errors, newline=newline),
-        (path, encoding, errors, newline),
-    )
+    What [`use_file`][counterweight.hooks.use_file] knows of a file:
+    the fields of its [`os.stat_result`][os.stat_result] that change when it does.
+    Two are equal only when every field is, to the nanosecond,
+    where two `os.stat_result`s compare their times in whole seconds and include when the file was last read.
+    """
+
+    dev: int
+    """The device the file is on."""
+
+    ino: int
+    """The file's inode number, which changes when a new file is renamed over it."""
+
+    size: int
+    """The file's size, in bytes."""
+
+    mtime_ns: int
+    """When the file's contents last changed, in nanoseconds since the epoch."""
+
+    ctime_ns: int
+    """
+    When the file's contents or metadata last changed, in nanoseconds since the epoch,
+    which also changes when a write sets the modification time back.
+    """
+
+    @classmethod
+    def of(cls, path: Path) -> FileStat:
+        """The status of the file at `path`, following symlinks."""
+        status = path.stat()
+        return cls(
+            dev=status.st_dev,
+            ino=status.st_ino,
+            size=status.st_size,
+            mtime_ns=status.st_mtime_ns,
+            ctime_ns=status.st_ctime_ns,
+        )
 
 
 @dataclass(frozen=True, slots=True)
 class Snapshot[T]:
-    """A file's contents as last read, and the arguments, `source`, they were read for."""
+    """What a hook last read of a file, and the path it read it from."""
 
-    source: tuple[object, ...]
-    contents: T | None
+    path: Path
+    value: T | None
 
 
-def use_file_contents[T](path: Path, read: Callable[[], T], source: tuple[object, ...]) -> T | None:
+def use_followed[T](path: Path, read: Callable[[Path], T]) -> T | None:
     """
-    What `read` returns, read as the component mounts and again whenever `path` may have changed,
-    for `source`, the hook's arguments, which `read` and `path` are made from.
+    What `read` returns for `path`, read as the component mounts and again whenever the file may have changed,
+    or `None` while there's no file at `path`.
+    `read` must be the same function on every render, since only a change of `path` starts following anew.
     """
 
     def read_or_none() -> T | None:
         try:
-            return read()
+            return read(path)
         except FileNotFoundError:
             return None
 
-    snapshot, set_snapshot = use_state(lambda: Snapshot(source, read_or_none()))
+    snapshot, set_snapshot = use_state(lambda: Snapshot(path, read_or_none()))
 
     async def follow_file() -> None:
-        await follow(path, read_or_none, lambda contents: set_snapshot(Snapshot(source, contents)))
+        await follow(path, read_or_none, lambda value: set_snapshot(Snapshot(path, value)))
 
-    use_effect(follow_file, deps=source)
+    use_effect(follow_file, deps=(path,))
 
-    # The arguments changed, and the effect that follows the new file hasn't read it yet.
-    if snapshot.source != source:
+    # The path changed, and the effect that follows the new file hasn't read it yet.
+    if snapshot.path != path:
         return read_or_none()
 
-    return snapshot.contents
+    return snapshot.value
 
 
 def watched_directories(path: Path) -> frozenset[Path]:

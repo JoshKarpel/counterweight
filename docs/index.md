@@ -87,6 +87,15 @@ browses the working directory's Markdown files, in a tree beside the one it's sh
 
 ![The viewer's tree of sample documents, beside the one about code blocks](assets/markdown-viewer.svg)
 
+### Log tail
+
+[`log_tail.py`](https://github.com/JoshKarpel/counterweight/blob/main/src/counterweight/examples/apps/log_tail.py)
+follows a log file as it's written to, as `tail -f` does,
+reading only what each write added, and starting again from the end when the log is rotated.
+Give it a file to follow, or leave it to write an access log of its own.
+
+![The last requests in an access log the app writes itself](assets/log-tail.svg)
+
 ### Multiplexer
 
 [`multiplexer.py`](https://github.com/JoshKarpel/counterweight/blob/main/src/counterweight/examples/apps/multiplexer.py)

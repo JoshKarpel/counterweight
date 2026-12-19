@@ -56,6 +56,7 @@ from counterweight.examples.snippets import terminals
 from counterweight.examples.snippets import text_input
 from counterweight.examples.snippets import use_controls_first_error
 from counterweight.examples.snippets import use_effect_forecast
+from counterweight.examples.snippets import use_file_log
 from counterweight.examples.snippets import use_file_settings
 from counterweight.examples.snippets.terminals import PLAIN_SHELL
 from counterweight.geometry import Position
@@ -349,13 +350,20 @@ async def test_the_settings_show_a_date(tmp_path: Path) -> None:
     assert shown.splitlines()[2] == '│ updated = "2024-03-05"     │'
 
 
-async def test_the_settings_say_when_the_settings_file_does_not_parse(tmp_path: Path) -> None:
+@pytest.mark.parametrize(
+    ("contents", "problem"),
+    [(b"theme = [unclosed\n", "Invalid value"), (b'theme = "caf\xe9"\n', "can't decode byte 0xe9")],
+)
+async def test_the_settings_say_when_the_settings_file_does_not_decode_or_parse(
+    tmp_path: Path, contents: bytes, problem: str
+) -> None:
     path = tmp_path / "settings.toml"
-    path.write_text("theme = [unclosed\n")
+    path.write_bytes(contents)
 
-    shown = await screen(use_file_settings.settings(path), dimensions=(80, 4))
+    shown = await screen(use_file_settings.settings(path), dimensions=(100, 4))
 
     assert "Can't read the settings: " in shown
+    assert problem in shown
 
 
 async def test_the_settings_show_what_the_editor_saved(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
@@ -366,6 +374,31 @@ async def test_the_settings_show_what_the_editor_saved(monkeypatch: pytest.Monke
     shown = await screen(use_file_settings.settings(path), [*keys("x", "e"), showing('theme = "dawn"')], (30, 4))
 
     assert shown.splitlines()[2] == '│ theme = "dawn"             │'
+
+
+async def test_the_log_tail_shows_each_request_appended_to_it() -> None:
+    shown = await screen(use_file_log.growing_log(), [*keys("x", "a"), showing("GET /items/9 200")], (32, 7))
+
+    assert shown.splitlines()[1:6] == [
+        "│ access.log, 114 bytes        │",
+        "│ GET /items/7 200             │",
+        "│ GET /items/8 404             │",
+        "│ GET /health 200              │",
+        "│ GET /items/9 200             │",
+    ]
+
+
+async def test_the_log_tail_waits_for_a_log_that_does_not_exist_yet(tmp_path: Path) -> None:
+    shown = await screen(use_file_log.log_tail(tmp_path / "access.log", 4), dimensions=(32, 3))
+
+    assert shown.splitlines()[1] == "│ Waiting for access.log       │"
+
+
+def test_the_log_tail_leaves_out_the_partial_line_its_read_starts_in(tmp_path: Path) -> None:
+    path = tmp_path / "access.log"
+    path.write_bytes(b"x" * use_file_log.TAIL_BYTES + b"\nGET /health 200\n")
+
+    assert use_file_log.last_lines(path, 4) == ("GET /health 200",)
 
 
 async def test_the_note_says_when_its_editor_fails_to_start() -> None:
