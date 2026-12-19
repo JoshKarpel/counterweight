@@ -24,7 +24,8 @@ class _Event:
 class TerminalResized(_Event):
     """
     The terminal changed size, so the app lays out and draws the whole screen again.
-    The app sends itself one when the terminal reports a resize, and an autopilot can send one to resize a headless app.
+    The app sends itself one when the terminal reports a resize, or takes one from the `resizes` `app` was given,
+    and an autopilot can send one to resize a headless app.
     """
 
     dimensions: tuple[int, int] | None = None
