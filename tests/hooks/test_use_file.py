@@ -346,28 +346,26 @@ def test_use_file_raises_for_a_path_through_a_file(tmp_path: Path) -> None:
         update_shadow(stat_reader(tmp_path / "access.log" / "nested", []), None, NO_LAYOUTS)
 
 
-def test_file_stats_differ_when_the_file_changes_within_the_same_second(tmp_path: Path) -> None:
+def test_file_stats_keep_the_nanoseconds_of_the_files_times(tmp_path: Path) -> None:
     path = tmp_path / "access.log"
     path.write_bytes(b"first")
     os.utime(path, ns=(SAVED_NS, SAVED_NS))
-    before = path.stat(), FileStat.of(path)
-    os.utime(path, ns=(SAVED_NS, SAVED_NS + 1))
-    after = path.stat(), FileStat.of(path)
 
-    assert before[0] == after[0]
-    assert before[1] != after[1]
+    stat = FileStat.of(path)
+
+    assert (stat.mtime_ns, stat.ctime_ns) == (SAVED_NS, path.stat().st_ctime_ns)
 
 
-def test_file_stats_are_equal_when_only_the_access_time_changes(tmp_path: Path) -> None:
+def test_file_stats_are_equal_after_the_file_is_read(tmp_path: Path) -> None:
     path = tmp_path / "access.log"
     path.write_bytes(b"first")
-    os.utime(path, ns=(SAVED_NS, SAVED_NS))
-    before = path.stat(), FileStat.of(path)
-    os.utime(path, ns=(SAVED_NS + 5_000_000_000, SAVED_NS))
-    after = path.stat(), FileStat.of(path)
+    # An access time before the modification time, which even relatime updates on the next read.
+    os.utime(path, ns=(SAVED_NS - 10_000_000_000, SAVED_NS))
+    before = FileStat.of(path)
 
-    assert before[0] != after[0]
-    assert before[1] == after[1]
+    path.read_bytes()
+
+    assert FileStat.of(path) == before
 
 
 def test_the_kubernetes_swap_leaves_the_secret_reading_the_new_contents(tmp_path: Path) -> None:
