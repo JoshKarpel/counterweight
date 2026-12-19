@@ -46,17 +46,25 @@ under `asyncio.run`, that cancels the task `asyncio.run` runs.
 
 ## Sharing a process with other apps
 
-A signal handler belongs to the whole process, not to one app,
-so `app` handles signals only for an app that has its process's terminal to itself.
-It quits on an interrupt (`SIGINT`),
-and resizes when the process's controlling terminal sends `SIGWINCH`.
+`app`'s defaults suit an app that has its process's terminal to itself,
+since signal handlers, `sys.stdout` and `sys.stderr`, and the process group belong to the whole process.
 A process that runs several apps at once, each on a terminal of its own,
-such as a server that gives each connection an app, passes each app
-`quit_on_interrupt=False` and `resizes`, an async iterable of
-[`TerminalResized`][counterweight.events.TerminalResized] events.
-Each event carries the terminal's new size,
-or no size, for the app to read it again from the terminal `output_stream` writes to.
-Then `app` installs no signal handlers at all,
+such as a server that gives each connection an app, passes each app:
+
+- **`quit_on_interrupt=False`**,
+  so an interrupt (`SIGINT`) reaches the server's handler rather than quitting whichever app started last.
+- **`resizes`**, an async iterable of [`TerminalResized`][counterweight.events.TerminalResized] events,
+  in place of the `SIGWINCH` the process's own terminal sends.
+  Each carries the terminal's new size, at least one column by one row,
+  or no size, for the app to read it again from the terminal `output_stream` writes to,
+  as an event for a terminal that reports zero columns or rows should.
+- **`capture_output=False`**, so one app's stray `print` doesn't land on another's terminal.
+- **`unclaimed_keys` without [`Suspend.to_shell`][counterweight.controls.Suspend.to_shell] for Ctrl+Z**,
+  which stops the whole process group, as a shell's job control does, so one connection's Ctrl+Z would stop the server.
+
+Then `app` installs no signal handlers of its own,
+though a [`Suspend.to_program`][counterweight.controls.Suspend.to_program] swallows `SIGINT` and `SIGQUIT`
+for the whole process while its program runs,
 and the server stops an app by cancelling the task that runs it.
 
 ## Where it draws
@@ -83,7 +91,7 @@ The rest of `app`'s parameters each belong to a part of the framework, with its 
 | See other libraries' debug logs in the devlog | `log_levels` | [The devlog](performance.md#the-devlog) |
 | Match a font that isn't twice as tall as it is wide | `cell_aspect_ratio` | [Gradients](styles/gradients.md#what-cells-change) |
 | Draw on a terminal other than standard input and output | `input_stream`, `output_stream` | [Running programs](terminals/programs.md) |
-| Share a process with other apps | `resizes`, `quit_on_interrupt` | [Sharing a process](#sharing-a-process-with-other-apps) |
+| Share a process with other apps | `resizes`, `quit_on_interrupt`, `capture_output`, `unclaimed_keys` | [Sharing a process](#sharing-a-process-with-other-apps) |
 | Print to streams other than standard output and standard error | `stdout`, `stderr` | [Printing](inline.md#printing) |
 | Leave `sys.stdout` and `sys.stderr` alone | `capture_output` | [Stray prints](inline.md#stray-prints) |
 

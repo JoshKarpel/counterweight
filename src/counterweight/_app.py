@@ -602,6 +602,8 @@ async def app(
         resizes: Where the application hears that its terminal changed size,
             from a [`TerminalResized`][counterweight.events.TerminalResized] for each change,
             with the new size, or with none to read the size again from the terminal `output_stream` writes to.
+            A size has at least one column and one row,
+            so a terminal that reports zero, as one with an unknown size does, gets an event with none.
             Once they end, the application hears of no more resizes, and keeps running.
             If `None`, an application that isn't headless handles `SIGWINCH`,
             which the operating system sends the process when its controlling terminal changes size,
