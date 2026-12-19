@@ -9,6 +9,7 @@ from collections.abc import Callable
 from contextlib import aclosing
 from dataclasses import dataclass
 from datetime import timedelta
+from functools import partial
 from io import BytesIO
 from io import TextIOWrapper
 from pathlib import Path
@@ -164,25 +165,27 @@ def use_followed[T](path: Path, read: Callable[[Path], T]) -> T | None:
     or `None` while there's no file at `path`.
     `read` must be the same function on every render, since only a change of `path` starts following anew.
     """
-
-    def read_or_none() -> T | None:
-        try:
-            return read(path)
-        except FileNotFoundError:
-            return None
-
-    snapshot, set_snapshot = use_state(lambda: Snapshot(path, read_or_none()))
+    read_path = partial(read_or_none, read, path)
+    snapshot, set_snapshot = use_state(lambda: Snapshot(path, read_path()))
 
     async def follow_file() -> None:
-        await follow(path, read_or_none, lambda value: set_snapshot(Snapshot(path, value)))
+        await follow(path, read_path, lambda value: set_snapshot(Snapshot(path, value)))
 
     use_effect(follow_file, deps=(path,))
 
     # The path changed, and the effect that follows the new file hasn't read it yet.
     if snapshot.path != path:
-        return read_or_none()
+        return read_path()
 
     return snapshot.value
+
+
+def read_or_none[T](read: Callable[[Path], T], path: Path) -> T | None:
+    """What `read` returns for `path`, or `None` while there's no file there, which isn't an error for these hooks."""
+    try:
+        return read(path)
+    except FileNotFoundError:
+        return None
 
 
 def watched_directories(path: Path) -> frozenset[Path]:
@@ -232,6 +235,6 @@ async def follow[T](
             )
         ) as changes:
             async for _ in changes:
-                on_read(read())
                 if watched_directories(path) != watching:
                     break
+                on_read(read())

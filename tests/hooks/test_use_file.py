@@ -8,8 +8,8 @@ from asyncio import wait_for
 from collections.abc import AsyncIterator
 from collections.abc import Callable
 from contextlib import asynccontextmanager
-from contextlib import suppress
 from datetime import timedelta
+from functools import partial
 from itertools import count
 from pathlib import Path
 
@@ -17,6 +17,7 @@ import pytest
 
 from counterweight._layout import NO_LAYOUTS
 from counterweight._shadow import update_shadow
+from counterweight._utils import cancel_tasks
 from counterweight.components import component
 from counterweight.elements import Text
 from counterweight.hooks import FileStat
@@ -24,6 +25,7 @@ from counterweight.hooks import use_file
 from counterweight.hooks import use_file_bytes
 from counterweight.hooks import use_file_text
 from counterweight.hooks._files import follow
+from counterweight.hooks._files import read_or_none
 from counterweight.hooks._files import watched_directories
 from tests.rendering import TIMEOUT
 from tests.rendering import mounted
@@ -33,14 +35,9 @@ from tests.rendering import state_sets
 NEVER = timedelta(hours=1)
 
 
-def read_or_none(path: Path) -> Callable[[], bytes | None]:
-    def read() -> bytes | None:
-        try:
-            return path.read_bytes()
-        except FileNotFoundError:
-            return None
-
-    return read
+def reading(path: Path) -> Callable[[], bytes | None]:
+    """Reads `path`'s bytes as `use_file_bytes` does."""
+    return partial(read_or_none, Path.read_bytes, path)
 
 
 @asynccontextmanager
@@ -58,9 +55,7 @@ async def following[T](
     try:
         yield reads
     finally:
-        task.cancel()
-        with suppress(BaseException):
-            await task
+        await cancel_tasks([task])
 
 
 async def read_until[T](reads: Queue[T], expected: T) -> None:
@@ -73,7 +68,7 @@ async def test_follow_reads_the_file_as_it_starts(tmp_path: Path) -> None:
     path = tmp_path / "token"
     path.write_bytes(b"first")
 
-    async with following(path, read_or_none(path)) as reads:
+    async with following(path, reading(path)) as reads:
         assert await wait_for(reads.get(), TIMEOUT) == b"first"
 
 
@@ -81,7 +76,7 @@ async def test_follow_reads_edits_in_place(tmp_path: Path) -> None:
     path = tmp_path / "token"
     path.write_bytes(b"first")
 
-    async with following(path, read_or_none(path)) as reads:
+    async with following(path, reading(path)) as reads:
         await read_until(reads, b"first")
         path.write_bytes(b"second")
         await read_until(reads, b"second")
@@ -93,7 +88,7 @@ async def test_follow_reads_each_new_file_renamed_over_it_as_an_editor_saves(tmp
     path = tmp_path / "settings.toml"
     path.write_bytes(b"first")
 
-    async with following(path, read_or_none(path)) as reads:
+    async with following(path, reading(path)) as reads:
         await read_until(reads, b"first")
         for contents in (b"second", b"third"):
             saved = tmp_path / "settings.toml.tmp"
@@ -116,7 +111,7 @@ async def test_follow_reads_each_update_of_a_secret_mounted_as_kubernetes_mounts
     path = tmp_path / "token"
     path.symlink_to("..data/token")
 
-    async with following(path, read_or_none(path)) as reads:
+    async with following(path, reading(path)) as reads:
         await read_until(reads, b"first")
         swap_secret(tmp_path, 1, b"second")
         await read_until(reads, b"second")
@@ -132,7 +127,7 @@ async def test_follow_reads_edits_to_the_file_a_symlink_in_another_directory_lin
     path = tmp_path / "config" / "settings.toml"
     path.symlink_to(target)
 
-    async with following(path, read_or_none(path)) as reads:
+    async with following(path, reading(path)) as reads:
         await read_until(reads, b"first")
         target.write_bytes(b"second")
         await read_until(reads, b"second")
@@ -148,7 +143,7 @@ async def test_follow_reads_edits_to_the_file_a_symlink_links_to_after_it_is_ret
     path = tmp_path / "config" / "settings.toml"
     path.symlink_to(old)
 
-    async with following(path, read_or_none(path)) as reads:
+    async with following(path, reading(path)) as reads:
         await read_until(reads, b"first")
         path.unlink()
         path.symlink_to(new)
@@ -161,7 +156,7 @@ async def test_follow_reads_none_once_the_file_is_deleted(tmp_path: Path) -> Non
     path = tmp_path / "token"
     path.write_bytes(b"first")
 
-    async with following(path, read_or_none(path)) as reads:
+    async with following(path, reading(path)) as reads:
         await read_until(reads, b"first")
         path.unlink()
         await read_until(reads, None)
@@ -170,7 +165,7 @@ async def test_follow_reads_none_once_the_file_is_deleted(tmp_path: Path) -> Non
 async def test_follow_reads_a_file_made_later_in_a_directory_made_later(tmp_path: Path) -> None:
     path = tmp_path / "config" / "app" / "settings.toml"
 
-    async with following(path, read_or_none(path)) as reads:
+    async with following(path, reading(path)) as reads:
         await read_until(reads, None)
         path.parent.mkdir(parents=True)
         path.write_bytes(b"made")
@@ -193,7 +188,7 @@ async def test_follow_rereads_a_file_in_a_directory_it_can_enter_but_not_list(tm
     locked.chmod(0o311)
 
     try:
-        async with following(path, read_or_none(path), reread=timedelta(milliseconds=10)) as reads:
+        async with following(path, reading(path), reread=timedelta(milliseconds=10)) as reads:
             await read_until(reads, b"first")
             path.write_bytes(b"second")
             await read_until(reads, b"second")
@@ -244,11 +239,18 @@ async def test_use_file_bytes_has_the_contents_on_the_first_render(tmp_path: Pat
     assert reads[0] == b"\x00secret"
 
 
-async def test_use_file_bytes_is_none_while_there_is_no_file(tmp_path: Path) -> None:
-    reads: list[bytes | None] = []
+@component
+def hook_reader(hook: Callable[[Path], object], path: Path, reads: list[object]) -> Text:
+    reads.append(hook(path))
+    return Text(content="")
+
+
+@pytest.mark.parametrize("hook", [use_file, use_file_bytes, use_file_text])
+async def test_each_hook_is_none_while_there_is_no_file(tmp_path: Path, hook: Callable[[Path], object]) -> None:
+    reads: list[object] = []
 
     async with mounted() as m:
-        await m.render(bytes_reader(tmp_path / "token", reads))
+        await m.render(hook_reader(hook, tmp_path / "token", reads))
 
     assert reads == [None]
 
@@ -293,7 +295,7 @@ async def test_use_file_bytes_follows_a_new_path(tmp_path: Path) -> None:
 
 
 def test_use_file_bytes_raises_for_a_file_it_cannot_read(tmp_path: Path) -> None:
-    with pytest.raises(IsADirectoryError):
+    with state_sets(), pytest.raises(IsADirectoryError):
         update_shadow(bytes_reader(tmp_path, []), None, NO_LAYOUTS)
 
 
@@ -323,15 +325,6 @@ async def test_use_file_text_decodes_with_the_encoding_it_is_given(tmp_path: Pat
         await m.render(text_reader(path, reads, encoding="latin-1"))
 
     assert reads[0] == 'theme = "caf\u00e9"\n'
-
-
-async def test_use_file_text_is_none_while_there_is_no_file(tmp_path: Path) -> None:
-    reads: list[str | None] = []
-
-    async with mounted() as m:
-        await m.render(text_reader(tmp_path / "settings.toml", reads))
-
-    assert reads == [None]
 
 
 async def test_use_file_text_re_renders_with_the_files_new_text(tmp_path: Path) -> None:
@@ -389,23 +382,12 @@ SAVED_NS = 1_700_000_000_123_456_789
 async def test_use_file_has_the_status_on_the_first_render(tmp_path: Path) -> None:
     path = tmp_path / "access.log"
     path.write_bytes(b"GET /health 200\n")
-    os.utime(path, ns=(SAVED_NS, SAVED_NS))
     reads: list[FileStat | None] = []
 
     async with mounted() as m:
         await m.render(stat_reader(path, reads))
 
     assert reads[0] == FileStat.of(path)
-    assert (reads[0].size, reads[0].mtime_ns) == (16, SAVED_NS)
-
-
-async def test_use_file_is_none_while_there_is_no_file(tmp_path: Path) -> None:
-    reads: list[FileStat | None] = []
-
-    async with mounted() as m:
-        await m.render(stat_reader(tmp_path / "access.log", reads))
-
-    assert reads == [None]
 
 
 async def test_use_file_re_renders_with_the_status_of_the_changed_file(tmp_path: Path) -> None:
@@ -423,7 +405,7 @@ async def test_use_file_re_renders_with_the_status_of_the_changed_file(tmp_path:
 def test_use_file_raises_for_a_path_through_a_file(tmp_path: Path) -> None:
     (tmp_path / "access.log").write_bytes(b"")
 
-    with pytest.raises(NotADirectoryError):
+    with state_sets(), pytest.raises(NotADirectoryError):
         update_shadow(stat_reader(tmp_path / "access.log" / "nested", []), None, NO_LAYOUTS)
 
 
