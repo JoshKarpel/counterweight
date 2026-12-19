@@ -25,7 +25,7 @@ def use_file(path: Path) -> FileStat | None:
     The status of the file at `path`, kept current as it changes,
     for a component that shows when a file was saved or how large it is,
     or that acts on each change in an effect whose deps hold it,
-    such as reading the end of a growing log.
+    such as reloading a certificate from the file.
     [`use_file_bytes`][counterweight.hooks.use_file_bytes] reads the whole file instead.
     See [Watching](../hooks/use_file.md#watching) for which changes it notices.
 

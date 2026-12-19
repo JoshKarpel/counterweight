@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from asyncio import wait_for
-from collections.abc import Callable
 from collections.abc import Sequence
 from dataclasses import replace
 from datetime import timedelta
@@ -21,7 +20,6 @@ from counterweight.events import MouseDown
 from counterweight.events import MouseUp
 from counterweight.events import Pasted
 from counterweight.examples.apps import chat
-from counterweight.examples.apps import log_tail
 from counterweight.examples.apps import markdown_viewer
 from counterweight.examples.apps import multiplexer
 from counterweight.examples.apps import slides
@@ -322,88 +320,3 @@ async def test_escape_leaves_a_game_and_f2_starts_a_random_one() -> None:
     shown = await screen(wordle.root(), keys(Key.F1, Key.Escape, Key.F2), (100, 40))
 
     assert "Guess 1 of 6" in shown
-
-
-async def test_the_log_tail_shows_the_end_of_a_file_it_is_given(tmp_path: Path) -> None:
-    path = tmp_path / "app.log"
-    path.write_text("".join(f"line {n}\n" for n in range(1, 21)))
-
-    shown = await screen(log_tail.root(path), [shows("line 20")], (30, 6))
-
-    assert shown.splitlines() == [
-        " app.log, 151 bytes",
-        "╭────────────────────────────╮",
-        "│ line 18                    │",
-        "│ line 19                    │",
-        "│ line 20                    │",
-        "╰────────────────────────────╯",
-    ]
-
-
-async def test_the_log_tail_waits_for_a_file_that_does_not_exist_yet(tmp_path: Path) -> None:
-    assert (await screen(log_tail.root(tmp_path / "app.log"), (), (30, 6))).splitlines()[0] == " Waiting for app.log"
-
-
-def test_a_tail_joins_a_line_written_in_two_parts() -> None:
-    tail = log_tail.NOTHING_READ.extended(b"GET /health 200\nGET /it").extended(b"ems 200\n")
-
-    assert (tail.lines, tail.partial, tail.offset) == (("GET /health 200", "GET /items 200"), b"", 31)
-
-
-def test_a_tail_started_partway_through_a_line_leaves_that_line_out() -> None:
-    tail = log_tail.Tail.at_end(ino=7, size=log_tail.TAIL_BYTES + 100)
-
-    assert tail.extended(b"ms 200\nGET /health 200\n").lines == ("GET /health 200",)
-
-
-def test_a_tail_started_partway_through_a_line_waits_for_its_end() -> None:
-    tail = log_tail.Tail.at_end(ino=7, size=log_tail.TAIL_BYTES + 100).extended(b"GET /it")
-
-    assert tail.extended(b"ems 200\nGET /health 200\n").lines == ("GET /health 200",)
-
-
-def test_a_tail_keeps_only_its_last_lines() -> None:
-    tail = log_tail.NOTHING_READ.extended(b"".join(b"%d\n" % n for n in range(log_tail.KEPT_LINES + 5)))
-
-    assert (tail.lines[0], len(tail.lines)) == ("5", log_tail.KEPT_LINES)
-
-
-def test_reading_a_tail_again_reads_only_what_was_appended(tmp_path: Path) -> None:
-    path = tmp_path / "app.log"
-    path.write_bytes(b"first\n")
-    tail = log_tail.read_tail(path, log_tail.NOTHING_READ)
-    with path.open("ab") as log:
-        log.write(b"second\n")
-
-    assert log_tail.read_tail(path, tail).lines == ("first", "second")
-
-
-def truncate(path: Path) -> None:
-    path.write_bytes(b"third\n")
-
-
-def rotate(path: Path) -> None:
-    path.rename(path.with_suffix(".log.1"))
-    path.write_bytes(b"rotated\nlonger than before\nthird\n")
-
-
-def flood(path: Path) -> None:
-    with path.open("ab") as log:
-        log.write(b"x" * log_tail.TAIL_BYTES + b"\nthird\n")
-
-
-@pytest.mark.parametrize("change", [truncate, rotate, flood])
-def test_reading_a_tail_again_starts_over_at_the_end_of_a_file_truncated_replaced_or_flooded(
-    tmp_path: Path, change: Callable[[Path], None]
-) -> None:
-    path = tmp_path / "app.log"
-    path.write_bytes(b"first\nsecond\n")
-    tail = log_tail.read_tail(path, log_tail.NOTHING_READ)
-    change(path)
-
-    assert log_tail.read_tail(path, tail).lines[-1:] == ("third",)
-    assert "second" not in log_tail.read_tail(path, tail).lines
-
-
-def test_reading_the_tail_of_a_missing_file_reads_nothing(tmp_path: Path) -> None:
-    assert log_tail.read_tail(tmp_path / "app.log", log_tail.NOTHING_READ) == log_tail.NOTHING_READ

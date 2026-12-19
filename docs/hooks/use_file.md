@@ -6,7 +6,8 @@ re-running the component whenever the file changes, wherever the change was made
 for settings the user edits in another program,
 or a credential mounted as a file, which then rotates without restarting the app.
 `use_file` returns the file's status, a `FileStat` that changes exactly when the file does,
-for a component that reads the file its own way, or does something else when it changes.
+for a component that shows when a file was saved,
+or that hands the file to something that reads it by its path.
 
 Here the settings come from a TOML file, and `e` opens it in the user's editor.
 Nothing reads the file again when the editor exits: each save already showed up as it was made.
@@ -17,33 +18,34 @@ and decides what to show when they don't decode or parse.
 
 ![The settings file's theme, font size, and autosave](../assets/use-file-settings.svg)
 
-## Reading a file your own way
+## Following a file without reading it
 
-`use_file_bytes` reads the whole file each time it changes,
-which suits files small enough to read between frames, such as settings and secrets.
-For a growing log, or anything else read in part,
-put the status `use_file` returns in the deps of an effect that does the reading.
+`use_file` takes the file's status without reading it:
+its size, when it last changed, and which file the path names.
+Here it shows when a notes file was last saved.
+
+<!-- example: use_file_saved.py:example -->
+
+![The notes file's size and when it was saved](../assets/use-file-saved.svg)
+
+To act on each change, such as reloading a certificate with
+[`SSLContext.load_cert_chain`](https://docs.python.org/3/library/ssl.html#ssl.SSLContext.load_cert_chain),
+which reads it by its path, put the status in the deps of an effect that does the work.
 The effect runs again each time the file changes.
-
-Here the effect reads the end of a log, however long the log grows.
-It reads in an effect rather than while rendering,
+Read the file in an effect rather than while rendering,
 because a render that reads the file depends on more than its arguments and its state:
 in a `use_memo` keyed on the status,
 the file can change between the moment the status was taken and the moment the memo reads,
 which [`check_purity`](../performance.md#how-do-i-catch-stale-output) reports as a `StaleMemo`.
-
-<!-- example: use_file_log.py:example -->
-
-![The last four requests in an access log](../assets/use-file-log.svg)
-
-The [log tail](../index.md#log-tail) app goes further,
-reading only what each write added, and starting again when the log is rotated.
 
 ## Reading
 
 Each hook reads the file as the component mounts, so the first render has what it read.
 While there's no file at the path, it returns `None`, until a file is made there.
 It reads again in the render that passes a new path.
+
+`use_file_bytes` reads the whole file each time it changes, on the event loop,
+so it suits files small enough to read between frames, such as settings and secrets.
 
 A file that can't be read, such as a directory passed to `use_file_bytes`,
 or a path through a file rather than a directory,

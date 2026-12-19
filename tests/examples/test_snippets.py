@@ -56,7 +56,7 @@ from counterweight.examples.snippets import terminals
 from counterweight.examples.snippets import text_input
 from counterweight.examples.snippets import use_controls_first_error
 from counterweight.examples.snippets import use_effect_forecast
-from counterweight.examples.snippets import use_file_log
+from counterweight.examples.snippets import use_file_saved
 from counterweight.examples.snippets import use_file_settings
 from counterweight.examples.snippets.terminals import PLAIN_SHELL
 from counterweight.geometry import Position
@@ -376,29 +376,20 @@ async def test_the_settings_show_what_the_editor_saved(monkeypatch: pytest.Monke
     assert shown.splitlines()[2] == '│ theme = "dawn"             │'
 
 
-async def test_the_log_tail_shows_each_request_appended_to_it() -> None:
-    shown = await screen(use_file_log.growing_log(), [*keys("x", "a"), showing("GET /items/9 200")], (32, 7))
+async def test_the_save_time_says_when_there_is_no_file(tmp_path: Path) -> None:
+    shown = await screen(use_file_saved.saved_at(tmp_path / "notes.txt"), dimensions=(30, 4))
 
-    assert shown.splitlines()[1:6] == [
-        "│ access.log, 114 bytes        │",
-        "│ GET /items/7 200             │",
-        "│ GET /items/8 404             │",
-        "│ GET /health 200              │",
-        "│ GET /items/9 200             │",
-    ]
+    assert shown.splitlines()[2] == "│ Not saved yet              │"
 
 
-async def test_the_log_tail_waits_for_a_log_that_does_not_exist_yet(tmp_path: Path) -> None:
-    shown = await screen(use_file_log.log_tail(tmp_path / "access.log", 4), dimensions=(32, 3))
+async def test_the_save_time_shows_what_the_editor_saved(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    path = tmp_path / "notes.txt"
+    path.write_text("Buy more coffee.\n")
+    monkeypatch.setenv("VISUAL", """sh -c 'printf "Buy more coffee. Water the ferns." > "$1"' editor""")
 
-    assert shown.splitlines()[1] == "│ Waiting for access.log       │"
+    shown = await screen(use_file_saved.saved_at(path), [*keys("x", "e"), showing("33 bytes")], (50, 4))
 
-
-def test_the_log_tail_leaves_out_the_partial_line_its_read_starts_in(tmp_path: Path) -> None:
-    path = tmp_path / "access.log"
-    path.write_bytes(b"x" * use_file_log.TAIL_BYTES + b"\nGET /health 200\n")
-
-    assert use_file_log.last_lines(path, 4) == ("GET /health 200",)
+    assert shown.splitlines()[2].startswith("│ 33 bytes, saved ")
 
 
 async def test_the_note_says_when_its_editor_fails_to_start() -> None:
