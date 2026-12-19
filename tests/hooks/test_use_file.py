@@ -176,7 +176,8 @@ async def test_follow_reads_again_after_reread_passes_without_a_change(tmp_path:
     reads_so_far = count()
 
     async with following(tmp_path / "token", lambda: next(reads_so_far), reread=timedelta(milliseconds=10)) as reads:
-        await read_until(reads, 0)
+        # Waits past the first read, 0, so read_until skips a read on every run,
+        # not only when a change happens to arrive in several batches.
         await read_until(reads, 1)
 
 
