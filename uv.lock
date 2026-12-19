@@ -258,7 +258,7 @@ requires-dist = [
     { name = "more-itertools", specifier = ">=9.1" },
     { name = "pillow", specifier = ">=13" },
     { name = "pygments", specifier = ">=2.17" },
-    { name = "watchfiles", specifier = ">=0.19" },
+    { name = "watchfiles", specifier = ">=0.20" },
     { name = "waxy", specifier = ">=0.7.1" },
     { name = "wcwidth", specifier = ">=0.8" },
     { name = "without-cli", specifier = ">=0.0.10" },

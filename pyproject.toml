@@ -43,7 +43,7 @@ dependencies = [
     "mdit-py-plugins>=0.5",
     "pillow>=13",
     "evp>=0.1.0",
-    "watchfiles>=0.19",
+    "watchfiles>=0.20",
 ]
 
 [dependency-groups]
