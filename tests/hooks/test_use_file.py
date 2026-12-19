@@ -350,7 +350,7 @@ async def test_use_file_text_replaces_bytes_that_do_not_decode_when_told_to(tmp_
     assert reads[0] == 'theme = "caf\ufffd"\n'
 
 
-async def test_use_file_text_decodes_again_in_the_render_that_passes_a_new_encoding(tmp_path: Path) -> None:
+async def test_use_file_text_reads_again_in_the_render_that_passes_a_new_encoding(tmp_path: Path) -> None:
     path = tmp_path / "settings.toml"
     path.write_bytes(b'theme = "caf\xe9"\n')
     reads: list[str | None] = []

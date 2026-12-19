@@ -10,15 +10,12 @@ from contextlib import aclosing
 from dataclasses import dataclass
 from datetime import timedelta
 from functools import partial
-from io import BytesIO
-from io import TextIOWrapper
 from pathlib import Path
 from typing import NoReturn
 
 lazy from watchfiles import awatch
 
 from counterweight.hooks._hooks import use_effect
-from counterweight.hooks._hooks import use_memo
 from counterweight.hooks._hooks import use_state
 
 REREAD_INTERVAL = timedelta(seconds=1)
@@ -46,7 +43,7 @@ def use_file(path: Path) -> FileStat | None:
         OSError: If the file's status can't be taken, such as when part of `path` is a file rather than a directory,
             from the render that mounts the component, or from the app once it's mounted.
     """
-    return use_followed(path, FileStat.of)
+    return use_followed(path, FileStat.of, (path,))
 
 
 def use_file_bytes(path: Path) -> bytes | None:
@@ -70,45 +67,42 @@ def use_file_bytes(path: Path) -> bytes | None:
         OSError: If the file exists but can't be read, such as when it's a directory or permission is denied,
             from the render that mounts the component, or from the app once it's mounted.
     """
-    return use_followed(path, Path.read_bytes)
+    return use_followed(path, Path.read_bytes, (path,))
 
 
 def use_file_text(
     path: Path, encoding: str = "utf-8", errors: str = "strict", newline: str | None = None
 ) -> str | None:
     r"""
-    The contents of the file at `path` as text, kept current as it changes,
-    decoded from what [`use_file_bytes`][counterweight.hooks.use_file_bytes] reads as `Path.read_text` decodes a file.
+    The contents of the file at `path` as text, read with [`Path.read_text`][pathlib.Path.read_text]
+    and kept current as it changes, as [`use_file_bytes`][counterweight.hooks.use_file_bytes] keeps its bytes.
     Use it for files whose writers replace them whole, by renaming a new file over the old one,
     since a write made in place can be read halfway, partway through a character.
     See [Reading](../hooks/use_file.md#reading).
 
     Parameters:
         path: The file to read.
-        encoding: How the file's bytes decode, as [`Path.read_text`][pathlib.Path.read_text] takes it.
+        encoding: How the file's bytes decode, as `Path.read_text` takes it.
         errors: What to do with bytes that don't decode, as `Path.read_text` takes it,
             such as `"replace"` to show them as `\ufffd` rather than raise.
         newline: How line endings translate, as `Path.read_text` takes it:
             `None` turns `\r\n` and `\r` into `\n`.
+            A change to any of these reads the file again in that render.
 
     Returns:
         The file's text, or `None` while there's no file at `path`.
-            The component re-runs whenever the file's bytes change.
+            The component re-runs whenever it changes.
 
     Raises:
         OSError: As `use_file_bytes` raises it.
-        UnicodeDecodeError: If `errors` is `"strict"` and the file's bytes don't decode,
-            from the render that reads them.
+        UnicodeDecodeError: If `errors` is `"strict"` and the file's bytes don't decode, when they're read,
+            from the render that mounts the component, or from the app once it's mounted.
     """
-    contents = use_file_bytes(path)
-    return use_memo(lambda: decode(contents, encoding, errors, newline), deps=(contents, encoding, errors, newline))
-
-
-def decode(contents: bytes | None, encoding: str, errors: str, newline: str | None) -> str | None:
-    """`contents` decoded through the same `TextIOWrapper` that `Path.read_text` reads a file through."""
-    if contents is None:
-        return None
-    return TextIOWrapper(BytesIO(contents), encoding=encoding, errors=errors, newline=newline).read()
+    return use_followed(
+        path,
+        partial(Path.read_text, encoding=encoding, errors=errors, newline=newline),
+        (path, encoding, errors, newline),
+    )
 
 
 @dataclass(frozen=True, slots=True)
@@ -153,28 +147,28 @@ class FileStat:
 
 @dataclass(frozen=True, slots=True)
 class Snapshot[T]:
-    """What a hook last read of a file, and the path it read it from."""
+    """What a hook last read of a file, and the arguments, `source`, it read it for."""
 
-    path: Path
+    source: tuple[object, ...]
     value: T | None
 
 
-def use_followed[T](path: Path, read: Callable[[Path], T]) -> T | None:
+def use_followed[T](path: Path, read: Callable[[Path], T], source: tuple[object, ...]) -> T | None:
     """
     What `read` returns for `path`, read as the component mounts and again whenever the file may have changed,
     or `None` while there's no file at `path`.
-    `read` must be the same function on every render, since only a change of `path` starts following anew.
+    `source` is the hook's arguments, which `read` is made from, so a change to it starts following anew.
     """
     read_path = partial(read_or_none, read, path)
-    snapshot, set_snapshot = use_state(lambda: Snapshot(path, read_path()))
+    snapshot, set_snapshot = use_state(lambda: Snapshot(source, read_path()))
 
     async def follow_file() -> None:
-        await follow(path, read_path, lambda value: set_snapshot(Snapshot(path, value)))
+        await follow(path, read_path, lambda value: set_snapshot(Snapshot(source, value)))
 
-    use_effect(follow_file, deps=(path,))
+    use_effect(follow_file, deps=source)
 
-    # The path changed, and the effect that follows the new file hasn't read it yet.
-    if snapshot.path != path:
+    # The arguments changed, and the effect that follows the file for them hasn't read it yet.
+    if snapshot.source != source:
         return read_path()
 
     return snapshot.value

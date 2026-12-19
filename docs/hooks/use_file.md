@@ -13,7 +13,7 @@ Here the settings come from a TOML file, and `e` opens it in the user's editor.
 Nothing reads the file again when the editor exits: each save already showed up as it was made.
 It uses `use_file_bytes`, so the component decodes and parses the bytes,
 and decides what to show when they don't decode or parse.
-`use_file_text` decodes them for you, and raises when they don't decode (see [Reading](#reading)).
+`use_file_text` reads the file as text instead, and raises when it doesn't decode (see [Reading](#reading)).
 
 <!-- example: use_file_settings.py:example -->
 
@@ -58,9 +58,9 @@ Writers that replace the file instead, by writing a new file and renaming it ove
 never show a reader a partial file.
 Editors save that way, and Kubernetes updates the secrets and config maps it mounts that way.
 
-`use_file_text` decodes the bytes as `Path.read_text` does,
-turning `\r\n` and `\r` into `\n` unless `newline` says otherwise.
-Bytes that don't decode raise a `UnicodeDecodeError` from the render that reads them, which fails the app,
+`use_file_text` reads the file with `Path.read_text`,
+which turns `\r\n` and `\r` into `\n` unless `newline` says otherwise.
+Bytes that don't decode raise a `UnicodeDecodeError` as a file that can't be read raises, which fails the app,
 unless `errors` says how to handle them, such as `"replace"`.
 So use it only for files whose writers replace them whole:
 a write made in place can be read partway through a character, which doesn't decode.
