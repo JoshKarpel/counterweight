@@ -20,11 +20,13 @@ from contextlib import ExitStack
 from contextlib import suppress
 from dataclasses import dataclass
 from pathlib import Path
+from select import select
 from signal import SIGINT
 from signal import SIGWINCH
 from signal import getsignal
 from signal import raise_signal
 from signal import signal
+from threading import Thread
 from typing import TextIO
 
 import pytest
@@ -791,14 +793,34 @@ async def test_an_app_that_does_not_quit_on_interrupts_leaves_the_interrupt_hand
     assert replaced_interrupts == [SIGINT]
 
 
+def read_until_stopped(user: int, stop: int) -> None:
+    """
+    Reads what the app writes, as a terminal emulator would, until `stop` is readable.
+    On macOS, handing the terminal back for a suspension waits for its output to be read, so without this it blocks.
+    """
+    while True:
+        readable, _, _ = select([user, stop], [], [])
+        if stop in readable:
+            return
+        os.read(user, 2**10)
+
+
 @dataclass(frozen=True, slots=True)
 class HangingUp:
-    """A pseudo-terminal whose user side can close, as a terminal window or a connection does, hanging it up."""
+    """
+    A pseudo-terminal whose user side reads what the app writes,
+    and can close, as a terminal window or a connection does, hanging it up.
+    """
 
     stream: TextIO
     user: int
+    screen: Thread
+    stop_reading: int
 
     def hang_up(self) -> None:
+        # The reader stops before the user side closes, so no read is left waiting on a closed descriptor.
+        os.close(self.stop_reading)
+        self.screen.join()
         os.close(self.user)
 
 
@@ -806,7 +828,11 @@ class HangingUp:
 def hanging_up() -> Iterator[HangingUp]:
     user, program = pty.openpty()
     stream = os.fdopen(program, "w")
-    yield HangingUp(stream=stream, user=user)
+    stopped, stop_reading = os.pipe()
+    screen = Thread(target=read_until_stopped, args=(user, stopped))
+    screen.start()
+    yield HangingUp(stream=stream, user=user, screen=screen, stop_reading=stop_reading)
+    os.close(stopped)
     # What the app wrote after the hangup stays in the stream's buffer, which closing it fails to flush.
     with suppress(OSError):
         stream.close()
