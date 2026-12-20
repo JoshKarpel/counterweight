@@ -1,29 +1,38 @@
 version: 2
 
+multi-ecosystem-groups:
+  dependencies:
+    schedule:
+      interval: "weekly"
+      day: "saturday"
+    open-pull-requests-limit: 1
+
 updates:
   - package-ecosystem: "github-actions"
     directory: "/"
-    schedule:
-      interval: "weekly"
-      day: "saturday"
+    multi-ecosystem-group: "dependencies"
+    patterns: ["*"]
     cooldown:
       default-days: 7
     groups:
-      github-actions:
-        patterns:
-          - "*"
-    open-pull-requests-limit: 1
+      github-actions-security:
+        applies-to: security-updates
+        patterns: ["*"]
 
   - package-ecosystem: "uv"
     directory: "/"
-    schedule:
-      interval: "weekly"
-      day: "saturday"
+    multi-ecosystem-group: "dependencies"
+    patterns: ["*"]
+    versioning-strategy: increase-if-necessary
     cooldown:
       default-days: 7
       semver-major-days: 30
+      # Mirrors `exclude-newer-package` in pyproject.toml.
+      exclude:
+        - "waxy"
+        - "evp"
+        - "without-*"
     groups:
-      uv:
-        patterns:
-          - "*"
-    open-pull-requests-limit: 1
+      uv-security:
+        applies-to: security-updates
+        patterns: ["*"]
