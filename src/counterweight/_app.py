@@ -836,8 +836,12 @@ async def render_loop(
             resume_capturing(capture)
 
     def stop_capture() -> None:
+        """
+        Puts `sys.stdout` and `sys.stderr` back, hanging up rather than raising
+        if writing out an unfinished line finds the terminal they write to hung up.
+        """
         if capture is not None:
-            stop_capturing(capture)
+            on_terminal(stop_capturing, capture)
 
     def quit_from_signal() -> None:
         """Quits as an autopilot `Quit` does, from a signal handler, which runs outside the loop."""

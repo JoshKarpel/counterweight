@@ -26,6 +26,7 @@ from signal import SIGWINCH
 from signal import getsignal
 from signal import raise_signal
 from signal import signal
+from threading import Event as ThreadingEvent
 from threading import Thread
 from typing import TextIO
 
@@ -816,8 +817,13 @@ class HangingUp:
     user: int
     screen: Thread
     stop_reading: int
+    hung_up: ThreadingEvent
 
     def hang_up(self) -> None:
+        """Hangs the terminal up, once, so the fixture's teardown can hang up one a failing test left open."""
+        if self.hung_up.is_set():
+            return
+        self.hung_up.set()
         # The reader stops before the user side closes, so no read is left waiting on a closed descriptor.
         os.close(self.stop_reading)
         self.screen.join()
@@ -831,7 +837,10 @@ def hanging_up() -> Iterator[HangingUp]:
     stopped, stop_reading = os.pipe()
     screen = Thread(target=read_until_stopped, args=(user, stopped))
     screen.start()
-    yield HangingUp(stream=stream, user=user, screen=screen, stop_reading=stop_reading)
+    hanging = HangingUp(stream=stream, user=user, screen=screen, stop_reading=stop_reading, hung_up=ThreadingEvent())
+    yield hanging
+    # A test that failed before hanging up would otherwise leave the reader blocked, and the process unable to exit.
+    hanging.hang_up()
     os.close(stopped)
     # What the app wrote after the hangup stays in the stream's buffer, which closing it fails to flush.
     with suppress(OSError):
@@ -902,6 +911,28 @@ async def test_an_app_whose_terminal_hangs_up_while_it_is_suspended_stops_when_i
 
     assert replaced_interrupts == [SIGINT]
     assert sys.stdout is stdout
+
+
+# The unfinished line stays in the hung-up terminal's buffer, which the captured stream's flush fails on as it's collected.
+@pytest.mark.filterwarnings("ignore::pytest.PytestUnraisableExceptionWarning")
+async def test_an_app_whose_terminal_hangs_up_returns_though_it_cannot_write_out_an_unfinished_printed_line(
+    hanging_up: HangingUp, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(sys, "stdout", hanging_up.stream)
+
+    def print_unfinished_then_hang_up() -> None:
+        print("unfinished", end="")
+        hanging_up.hang_up()
+
+    await wait_for(
+        app(
+            breaks_output(print_unfinished_then_hang_up, then_draws=False),
+            output_stream=hanging_up.stream,
+            input_stream=hanging_up.stream,
+            dimensions=(3, 1),
+        ),
+        TIMEOUT,
+    )
 
 
 async def test_an_app_that_fails_to_take_its_terminal_raises_the_error_and_takes_nothing(
