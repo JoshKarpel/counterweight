@@ -58,8 +58,7 @@ def open_fds() -> set[str]:
 
 
 def assert_group_ended(group: int) -> None:
-    with pytest.raises(ProcessLookupError):
-        os.killpg(group, 0)
+    assert not has_members(group)
 
 
 @dataclass(slots=True)
