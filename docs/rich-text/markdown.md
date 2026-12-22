@@ -94,7 +94,8 @@ so there only a sideways wheel scrolls them.
 
 Browsers also let Tab focus a scroll container with nothing focusable inside, and the arrow keys scroll it.
 A code block here isn't focusable, since `markdown` returns elements, not components that could call
-[`use_focus`](../hooks/use_focus.md), so only the wheel scrolls it.
+[`use_focus`](../hooks/use_focus.md), so only the wheel scrolls it,
+unless a [renderer](#renderers) of yours draws it as a component that does.
 
 To wrap long lines instead, pass `MarkdownStyles(code_block_text=text_wrap_stable)`.
 
