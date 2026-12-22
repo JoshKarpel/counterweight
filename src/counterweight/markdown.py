@@ -17,8 +17,6 @@ from typing import Literal
 
 import waxy
 from markdown_it import MarkdownIt
-from markdown_it.parser_inline import RuleFuncInlineType
-from markdown_it.rules_inline import StateInline
 from markdown_it.token import Token
 from markdown_it.tree import SyntaxTreeNode
 from mdit_py_plugins.dollarmath import dollarmath_plugin
@@ -70,29 +68,6 @@ from counterweight.styles.utilities import text_justify_right
 from counterweight.styles.utilities import text_wrap_stable
 
 
-def unmatched_when_silent(rule: RuleFuncInlineType) -> RuleFuncInlineType:
-    """
-    `rule`, but never matching in silent mode, which is how markdown-it skips a token inside a link's text.
-
-    mdit-py-plugins' GFM autolink rules match in silent mode without moving past the match,
-    so `see [www.example.com](https://example.com)` loops forever skipping the same token.
-    Autolinks are never made inside a link's text anyway, so skipping them a character at a time loses nothing.
-    (An image's description is parsed on its own, so it can hold autolinks; `link` draws them as plain text.)
-    """
-
-    def wrapped(state: StateInline, silent: bool) -> bool:
-        return not silent and rule(state, silent)
-
-    return wrapped
-
-
-def wrap_gfm_autolink_rules(parser: MarkdownIt) -> None:
-    """Replace `parser`'s GFM autolink rules with `unmatched_when_silent` ones."""
-    rules = dict(zip(parser.inline.ruler.get_active_rules(), parser.inline.ruler.getRules(""), strict=True))
-    for name in ("gfm_autolink_www", "gfm_autolink_protocol", "gfm_autolink_email"):
-        parser.inline.ruler.at(name, unmatched_when_silent(rules[name]))
-
-
 def markdown_parser() -> MarkdownIt:
     """
     A new parser like the one [`markdown`][counterweight.markdown.markdown] uses by default,
@@ -100,19 +75,15 @@ def markdown_parser() -> MarkdownIt:
     to add [plugins](https://mdit-py-plugins.readthedocs.io/) to or turn rules off in: `markdown_parser().use(plugin)`.
 
     It's a function because a `MarkdownIt` is mutable, so changing a shared one would change every document.
-    Start from it rather than a `MarkdownIt` of your own using `gfm_plugin`,
-    whose autolinks loop forever on a bare URL inside a link's text.
     """
     # Math is enabled here rather than by `gfm_plugin(dollarmath=True)`, whose defaults parse `$5 and $10` as math.
     # These options follow Pandoc's rule instead (no space just inside the dollars, no digit right after the closing
     # one), which keeps prices as text.
-    parser = (
+    return (
         MarkdownIt("commonmark")
         .use(gfm_plugin, front_matter=True)
         .use(dollarmath_plugin, allow_space=False, allow_digits=False, double_inline=True, allow_blank_lines=False)
     )
-    wrap_gfm_autolink_rules(parser)
-    return parser
 
 
 PARSER = markdown_parser()

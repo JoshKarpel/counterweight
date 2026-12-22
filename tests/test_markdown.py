@@ -4,12 +4,8 @@ from collections.abc import Sequence
 from textwrap import dedent
 
 import pytest
-from markdown_it import MarkdownIt
-from markdown_it.parser_inline import RuleFuncInlineType
-from markdown_it.rules_inline import StateInline
 from markdown_it.tree import SyntaxTreeNode
 from mdit_py_plugins.deflist import deflist_plugin
-from mdit_py_plugins.gfm import gfm_plugin
 from mdit_py_plugins.superscript import superscript_plugin
 
 from counterweight import app
@@ -37,8 +33,6 @@ from counterweight.markdown import MarkdownStyles
 from counterweight.markdown import markdown
 from counterweight.markdown import markdown_document
 from counterweight.markdown import markdown_parser
-from counterweight.markdown import unmatched_when_silent
-from counterweight.markdown import wrap_gfm_autolink_rules
 from counterweight.styles import CellStyle
 from counterweight.styles.utilities import border
 from counterweight.styles.utilities import border_left
@@ -273,75 +267,6 @@ def test_link_whose_text_is_a_bare_url_links_to_its_destination(text: str) -> No
     link = chunk_for(f"see [{text}](https://example.com/docs) here\n", text)
 
     assert link.style == MarkdownStyles().link | CellStyle(link="https://example.com/docs")
-
-
-def test_rule_unmatched_when_silent_is_not_tried_in_silent_mode() -> None:
-    def rule(state: StateInline, silent: bool) -> bool:
-        raise AssertionError("The rule was tried in silent mode.")
-
-    assert unmatched_when_silent(rule)(StateInline("x", MarkdownIt(), {}, []), True) is False
-
-
-def test_rule_unmatched_when_silent_is_the_rule_outside_silent_mode() -> None:
-    calls: list[tuple[StateInline, bool]] = []
-
-    def rule(state: StateInline, silent: bool) -> bool:
-        calls.append((state, silent))
-        return True
-
-    state = StateInline("x", MarkdownIt(), {}, [])
-
-    assert unmatched_when_silent(rule)(state, False) is True
-    assert calls == [(state, False)]
-
-
-# Each GFM autolink rule, the text it links, the position of the character that triggers it,
-# and the destination it links to.
-GFM_AUTOLINKS = [
-    ("gfm_autolink_www", "www.example.com", 0, "http://www.example.com"),
-    ("gfm_autolink_protocol", "https://example.com", 5, "https://example.com"),
-    ("gfm_autolink_email", "someone@example.com", 7, "mailto:someone@example.com"),
-]
-
-
-def wrapped_gfm_autolink_rule(name: str, source: str, trigger: int) -> tuple[RuleFuncInlineType, StateInline]:
-    """
-    The rule `name` of a fresh parser whose GFM autolink rules `wrap_gfm_autolink_rules` replaced,
-    and a state at the character that triggers it, with the text before it pending, as the text rule leaves it.
-    The rule is called directly, since a parser that loops on a rule matching without moving would hang the test.
-    """
-    parser = MarkdownIt("commonmark").use(gfm_plugin)
-    wrap_gfm_autolink_rules(parser)
-    rules = dict(zip(parser.inline.ruler.get_active_rules(), parser.inline.ruler.getRules(""), strict=True))
-    state = StateInline(source, parser, {}, [])
-    state.pos = trigger
-    state.pending = source[:trigger]
-    return rules[name], state
-
-
-@pytest.mark.parametrize(("name", "source", "trigger", "destination"), GFM_AUTOLINKS)
-def test_wrapped_gfm_autolink_rule_does_not_match_in_silent_mode(
-    name: str, source: str, trigger: int, destination: str
-) -> None:
-    rule, state = wrapped_gfm_autolink_rule(name, source, trigger)
-
-    assert rule(state, True) is False
-    assert state.pos == trigger
-
-
-@pytest.mark.parametrize(("name", "source", "trigger", "destination"), GFM_AUTOLINKS)
-def test_wrapped_gfm_autolink_rule_links_outside_silent_mode(
-    name: str, source: str, trigger: int, destination: str
-) -> None:
-    rule, state = wrapped_gfm_autolink_rule(name, source, trigger)
-
-    assert rule(state, False) is True
-    assert [(token.type, token.attrs, token.content) for token in state.tokens] == [
-        ("link_open", {"href": destination}, ""),
-        ("text", {}, source),
-        ("link_close", {}, ""),
-    ]
-    assert state.pos == len(source)
 
 
 def test_empty_link_destination_is_not_a_hyperlink() -> None:

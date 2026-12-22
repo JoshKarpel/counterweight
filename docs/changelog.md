@@ -21,6 +21,12 @@
   Markdown with emphasis nested hundreds of levels deep, such as a word between two long runs of `*`s,
   no longer raises `RecursionError`: its text is drawn with the outermost 20 levels.
 
+### Changed
+
+- [#480](https://github.com/JoshKarpel/counterweight/pull/480)
+  Counterweight requires `mdit-py-plugins` 0.7 or later,
+  the first release that parses [a bare URL inside a link's text](https://github.com/executablebooks/mdit-py-plugins/issues/160).
+
 ## `0.2.1`
 
 Released `2026-12-09`

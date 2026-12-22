@@ -188,9 +188,8 @@ Each is equivalent for the reason given; recheck the reason, not just the shape,
   which `fence` answers with the same `"text"` block.
 - **`fill(2)` on display math beside its label, and `grow(2)` on `marked`'s column (a list item's or a footnote's)**: each is the only
   growing child of its row, so it takes all the free space whatever its factor.
-- **`zip(..., strict=True)` dropped, `False` or `None`, in `wrap_gfm_autolink_rules`, `list_block` and `footnotes`**:
-  markdown-it's default rule chain holds every enabled rule, so it's as long as `get_active_rules()`,
-  and list markers and footnote numbers are built one per item and one per footnote.
+- **`zip(..., strict=True)` dropped, `False` or `None`, in `list_block` and `footnotes`**:
+  list markers and footnote numbers are built one per item and one per footnote.
 
 ### Layout
 
