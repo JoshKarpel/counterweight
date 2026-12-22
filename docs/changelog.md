@@ -1,5 +1,23 @@
 # Changelog
 
+## Next
+
+### Added
+
+- `markdown` and `markdown_document` take `block_renderers` and `span_renderers`,
+  functions that draw a type of Markdown node in place of the default, such as a code block that folds.
+  They're given a `MarkdownContext`, which renders the nodes inside theirs,
+  and `BLOCK_RENDERERS` and `SPAN_RENDERERS` hold the defaults for them to call
+  (see [Renderers](rich-text/markdown.md#renderers)).
+
+- `markdown` and `markdown_document` take a `parser`, and `markdown_parser` makes one to add markdown-it plugins to,
+  whose new types of node the renderers draw (see [More syntax](rich-text/markdown.md#more-syntax)).
+
+### Fixed
+
+- Markdown with emphasis nested hundreds of levels deep, such as a word between two long runs of `*`s,
+  no longer raises `RecursionError`: its text is drawn with the outermost 20 levels.
+
 ## `0.2.1`
 
 Released `2026-12-09`

@@ -123,6 +123,59 @@ as this document does to recolor its heading, block quote and table without losi
 
 ![The document from the top of the page in amber, with no space between its blocks and its code on Monokai's background](../assets/markdown-styles.svg)
 
+## Renderers
+
+A style changes how a node looks, and a renderer what it is.
+Pass `block_renderers` or `span_renderers` a function for each type of node you want to draw yourself,
+and the rest keep their defaults, as [react-markdown](https://github.com/remarkjs/react-markdown)'s `components` does.
+Here code blocks fold when their titles are clicked, and links show the host they go to:
+
+<!-- example: markdown_renderers.py:example -->
+
+=== "Before"
+
+    ![A paragraph whose link is followed by its host, over a titled code block](../assets/markdown-renderers.svg)
+
+=== "After a click on the title"
+
+    ![The same document with only the code block's title showing](../assets/markdown-renderers-folded.svg)
+
+A renderer is called with the node, a markdown-it
+[`SyntaxTreeNode`](https://markdown-it-py.readthedocs.io/en/latest/api/markdown_it.tree.html), and a `MarkdownContext`.
+A block's returns a tuple of components and elements, and a span's a tuple of `Chunk`s,
+since the text of a paragraph is one [`Text`](../elements/text.md); either returns `()` to leave the node out.
+
+- The node has what the source said: `content` for a code block's code, `info` for its info string,
+  `attrs["href"]` for a link's destination, `tag` for a heading's level, and `children` for the nodes inside it.
+- The context has what the node inherits, and renders the nodes inside it with the document's renderers, yours included:
+  `context.blocks(node.children)` for a block that holds blocks, such as a block quote,
+  `context.inline(node)` for a block that holds text, such as a heading,
+  and `context.spans(node.children)` for a span, such as emphasis.
+  A terminal has no style sheet to cascade, so a span's chunks start from `context.text`, the style of the text around it,
+  and `context.with_text(style)` is the context to render the nodes inside a styled one with.
+- `BLOCK_RENDERERS` and `SPAN_RENDERERS` hold the defaults, so a renderer can call the one it replaces,
+  as both do here, and their keys are the types you can replace.
+  A list, table, alert, or the footnotes are each drawn whole, so to change how a list's items are drawn, replace the list's renderer.
+
+A block's renderer can return a component, as `folding_fence` does, so a block can have state, focus, and effects of its own.
+
+Define renderers at the top of a module.
+A function made while rendering is a new one every time, so `markdown_document` would parse its document again on every render.
+
+## More syntax
+
+`markdown_parser` returns a new parser like the one documents are parsed with by default.
+Add [mdit-py-plugins](https://mdit-py-plugins.readthedocs.io/)' plugins to it, or your own,
+and give each type of node they make a renderer. This one adds definition lists:
+
+<!-- example: markdown_renderers.py:syntax -->
+
+![Two bold terms, each over its indented definition](../assets/markdown-syntax.svg)
+
+A node with no renderer raises `LookupError` naming its type, rather than leaving part of the document out.
+
+The same parser turns syntax off: `markdown_parser().disable(["math_inline", "math_block"])` leaves dollar signs alone.
+
 ## API
 
 ::: counterweight.markdown.markdown_document
@@ -130,3 +183,15 @@ as this document does to recolor its heading, block quote and table without losi
 ::: counterweight.markdown.markdown
 
 ::: counterweight.markdown.MarkdownStyles
+
+::: counterweight.markdown.BlockRenderer
+
+::: counterweight.markdown.SpanRenderer
+
+::: counterweight.markdown.MarkdownContext
+
+::: counterweight.markdown.BLOCK_RENDERERS
+
+::: counterweight.markdown.SPAN_RENDERERS
+
+::: counterweight.markdown.markdown_parser
