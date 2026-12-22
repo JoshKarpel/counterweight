@@ -60,6 +60,9 @@ and a run that crashed can leave mutants marked "no tests" that never ran.
   `text_editing`'s `KEY_EDITS`, `markdown`'s `PARSER` built by `markdown_parser`) is built by the unmutated
   function, and tests that only read the table can't see that function's mutants.
   Test such a function by calling it directly (`sequence_keys()`, `move_to(word_start)`), as its own contract.
+- **The clean run can fail with `I/O operation on closed file`.** `app`'s `stdout` and `stderr` default to
+  the streams `sys` had when `_app` was imported, which in the stats pass are pytest's capture streams,
+  closed by the time the clean run starts. Turn capturing off: `PYTEST_ADDOPTS=-s just mutate ...`.
 - **Decorators run before any mutant does.** mutmut imports the test modules in its parent process,
   so a module-level `@component` runs the unmutated `component`.
   A test that pins what a decorator builds has to apply it inside the test body.
@@ -181,6 +184,8 @@ Each is equivalent for the reason given; recheck the reason, not just the shape,
 
 ### Markdown and highlighting
 
+- **`markdown_parser`'s `allow_space`, `allow_digits` and `allow_blank_lines` as `None`**:
+  the plugin only tests whether each is true.
 - **`fence`'s `split(maxsplit=2)` for the info string**: `fence` reads only the first word,
   and whether there is one.
 - **Lexer names in another case, and `"XXtextXX"`** (`"YAML"` in `front_matter`, `"TEXT"` and `"XXtextXX"` in `fence`):

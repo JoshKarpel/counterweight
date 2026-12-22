@@ -873,6 +873,29 @@ def test_markdown_parser_returns_a_new_parser_each_time() -> None:
     assert paragraph.content == (Chunk(content="a", style=DEFAULT_STYLES.math_inline),)
 
 
+@pytest.mark.parametrize(
+    ("source", "math"),
+    [
+        ("a $b$ c", ["math_inline"]),
+        ("a $ b $ c", []),
+        ("a $5$6 c", []),
+        ("a $$b$$ c", ["math_inline_double"]),
+        ("$$\nb\n$$", ["math_block"]),
+        ("$$\nb\n\nc\n$$", []),
+    ],
+)
+def test_markdown_parser_parses_math_by_pandocs_rule(source: str, math: list[str]) -> None:
+    document = SyntaxTreeNode(markdown_parser().parse(source))
+
+    assert [node.type for node in document.walk() if node.type.startswith("math")] == math
+
+
+def test_markdown_parser_parses_front_matter() -> None:
+    document = SyntaxTreeNode(markdown_parser().parse("---\ntitle: a\n---\n"))
+
+    assert [node.type for node in document.children] == ["front_matter"]
+
+
 def test_plugin_block_is_drawn_by_its_renderer() -> None:
     def term(node: SyntaxTreeNode, context: MarkdownContext) -> tuple[Text]:
         return (Text(content=context.inline(node)),)
@@ -944,3 +967,18 @@ def test_spans_after_deeply_nested_ones_are_kept() -> None:
 
     assert isinstance(paragraph, Text)
     assert paragraph.content[-1] == Chunk(content="b", style=DEFAULT_STYLES.emphasis)
+
+
+def test_spans_in_an_image_nest_as_deep_as_the_spans_around_it_leave_room_for() -> None:
+    rendered = []
+
+    def record(node: SyntaxTreeNode, context: MarkdownContext) -> tuple[Chunk, ...]:
+        rendered.append(node)
+        return context.spans(node.children)
+
+    parser = markdown_parser()
+    parser.options["maxNesting"] = 3
+
+    markdown("**![" + "**" * 3 + "a" + "**" * 3 + "](b)**", span_renderers={"strong": record}, parser=parser)
+
+    assert len(rendered) == 3
