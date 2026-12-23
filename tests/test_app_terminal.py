@@ -4,26 +4,36 @@ from __future__ import annotations
 
 import io
 import os
+import pty
 import sys
 import termios
 from asyncio import CancelledError
 from asyncio import Event
+from asyncio import Queue
 from asyncio import create_task
 from asyncio import get_running_loop
 from asyncio import wait_for
+from collections.abc import AsyncIterator
 from collections.abc import Callable
 from collections.abc import Iterator
 from contextlib import ExitStack
+from contextlib import suppress
+from dataclasses import dataclass
 from pathlib import Path
+from select import select
 from signal import SIGINT
 from signal import SIGWINCH
+from signal import getsignal
 from signal import raise_signal
 from signal import signal
+from threading import Event as ThreadingEvent
+from threading import Thread
 from typing import TextIO
 
 import pytest
 
 from counterweight import app
+from counterweight._app import SignalHandler
 from counterweight._app import terminal_dimensions
 from counterweight._output import ALT_SCREEN_OFF
 from counterweight._output import ALT_SCREEN_ON
@@ -57,6 +67,7 @@ from counterweight.events import InputEvent
 from counterweight.events import InputResponse
 from counterweight.events import KeyPressed
 from counterweight.events import Receiver
+from counterweight.events import TerminalResized
 from counterweight.focus import FocusHandle
 from counterweight.geometry import Position
 from counterweight.handlers import first
@@ -508,6 +519,42 @@ async def test_a_resize_signal_redraws_the_screen(
     assert output.getvalue() == before_resize + HI + HAND_BACK
 
 
+async def test_an_app_given_resizes_redraws_for_each_and_leaves_the_resize_signal_alone(terminal: Terminal) -> None:
+    output = TerminalOutput(terminal)
+    termios.tcsetwinsize(terminal.stream, (1, 5))
+    handler = getsignal(SIGWINCH)
+    handlers_while_running: list[SignalHandler] = []
+    sent: Queue[TerminalResized] = Queue()
+    redraws = 0
+
+    async def resizes() -> AsyncIterator[TerminalResized]:
+        for _ in range(2):
+            yield await sent.get()
+
+    @component
+    def root() -> Text:
+        async def resize_then_quit_once_redrawn() -> None:
+            nonlocal redraws
+            redraws += 1
+            handlers_while_running.append(getsignal(SIGWINCH))
+            match redraws:
+                case 1:
+                    sent.put_nowait(TerminalResized(dimensions=(3, 1)))
+                case 2:
+                    termios.tcsetwinsize(terminal.stream, (1, 8))
+                    sent.put_nowait(TerminalResized())
+                case _:
+                    os.write(terminal.keyboard, b"q")
+
+        use_effect(resize_then_quit_once_redrawn)
+        return Text(content="hi", style=text_black, on_input=quit_on_q)
+
+    await wait_for(app(root(), output_stream=output, input_stream=terminal.stream, resizes=resizes()), TIMEOUT)
+
+    assert output.getvalue() == TAKE_OVER + drawn("hi   ") + HI + drawn("hi      ") + HAND_BACK
+    assert handlers_while_running == [handler, handler, handler]
+
+
 async def test_app_sizes_the_screen_from_the_terminal_its_output_stream_writes_to(terminal: Terminal) -> None:
     output = TerminalOutput(terminal)
     termios.tcsetwinsize(terminal.stream, (1, 5))
@@ -730,6 +777,354 @@ async def test_an_interrupt_quits_the_app_after_a_suspension(
     )
 
     assert replaced_interrupts == []
+
+
+@pytest.mark.parametrize(
+    "before_the_key",
+    [
+        pytest.param([], id="from-the-start"),
+        pytest.param([Suspend(handler=lambda streams: None)], id="after-a-suspension"),
+    ],
+)
+async def test_an_app_that_does_not_quit_on_interrupts_leaves_the_interrupt_handler_alone(
+    terminal: Terminal, replaced_interrupts: list[int], before_the_key: list[AnyControl]
+) -> None:
+    def interrupt_then_quit(event: InputEvent, _: Receiver) -> Quit:
+        raise_signal(SIGINT)
+        return Quit()
+
+    @component
+    def root() -> Text:
+        return Text(content="hi", on_input=interrupt_then_quit)
+
+    await wait_for(
+        app(
+            root(),
+            output_stream=Output(),
+            input_stream=terminal.stream,
+            dimensions=(3, 1),
+            autopilot=[*before_the_key, KeyPressed(key="i")],
+            quit_on_interrupt=False,
+        ),
+        TIMEOUT,
+    )
+
+    assert replaced_interrupts == [SIGINT]
+
+
+def read_until_stopped(user: int, stop: int) -> None:
+    """
+    Reads what the app writes, as a terminal emulator would, until `stop` is readable.
+    On macOS, handing the terminal back for a suspension waits for its output to be read, so without this it blocks.
+    """
+    while True:
+        readable, _, _ = select([user, stop], [], [])
+        if stop in readable:
+            return
+        os.read(user, 2**10)
+
+
+@dataclass(frozen=True, slots=True)
+class HangingUp:
+    """
+    A pseudo-terminal whose user side reads what the app writes,
+    and can close, as a terminal window or a connection does, hanging it up.
+    """
+
+    stream: TextIO
+    user: int
+    screen: Thread
+    stop_reading: int
+    hung_up: ThreadingEvent
+
+    def hang_up(self) -> None:
+        """Hangs the terminal up, once, so the fixture's teardown can hang up one a failing test left open."""
+        if self.hung_up.is_set():
+            return
+        self.hung_up.set()
+        # The reader stops before the user side closes, so no read is left waiting on a closed descriptor.
+        os.close(self.stop_reading)
+        self.screen.join()
+        os.close(self.user)
+
+
+@pytest.fixture
+def hanging_up() -> Iterator[HangingUp]:
+    user, program = pty.openpty()
+    stream = os.fdopen(program, "w")
+    stopped, stop_reading = os.pipe()
+    screen = Thread(target=read_until_stopped, args=(user, stopped))
+    screen.start()
+    hanging = HangingUp(stream=stream, user=user, screen=screen, stop_reading=stop_reading, hung_up=ThreadingEvent())
+    yield hanging
+    # A test that failed before hanging up would otherwise leave the reader blocked, and the process unable to exit.
+    hanging.hang_up()
+    os.close(stopped)
+    # What the app wrote after the hangup stays in the stream's buffer, which closing it fails to flush.
+    with suppress(OSError):
+        stream.close()
+
+
+@component
+def breaks_output(break_output: Callable[[], object], then_draws: bool) -> Text:
+    """Calls `break_output` after the first frame, then draws another frame if it `then_draws`."""
+    count, set_count = use_state(0)
+
+    async def break_then_draw() -> None:
+        break_output()
+        if then_draws:
+            set_count(count + 1)
+
+    use_effect(break_then_draw, deps=())
+    return Text(content=f"{count}")
+
+
+@component
+def starts(started: Event) -> Text:
+    """Sets `started` after the first frame."""
+
+    async def start() -> None:
+        started.set()
+
+    use_effect(start, deps=())
+    return Text(content="hi")
+
+
+async def test_an_app_whose_terminal_hangs_up_stops_at_the_end_of_its_input_and_hands_back_what_it_took(
+    hanging_up: HangingUp, replaced_interrupts: list[int]
+) -> None:
+    stdout = sys.stdout
+
+    await wait_for(
+        app(
+            breaks_output(hanging_up.hang_up, then_draws=False),
+            output_stream=hanging_up.stream,
+            input_stream=hanging_up.stream,
+            dimensions=(3, 1),
+        ),
+        TIMEOUT,
+    )
+    raise_signal(SIGINT)
+
+    assert replaced_interrupts == [SIGINT]
+    assert sys.stdout is stdout
+
+
+async def test_the_devlog_records_a_hangup_once_however_many_operations_find_it(hanging_up: HangingUp) -> None:
+    with devlog_lines() as lines:
+        await wait_for(
+            app(
+                breaks_output(hanging_up.hang_up, then_draws=False),
+                output_stream=hanging_up.stream,
+                input_stream=hanging_up.stream,
+                dimensions=(3, 1),
+            ),
+            TIMEOUT,
+        )
+
+    assert [line for line in lines if "hung up" in line.lower()] == ["INFO     counterweight._app Terminal hung up"]
+
+
+async def test_an_app_whose_terminal_hangs_up_while_it_is_suspended_stops_when_it_resumes(
+    hanging_up: HangingUp, replaced_interrupts: list[int]
+) -> None:
+    stdout = sys.stdout
+
+    await wait_for(
+        app(
+            hi(),
+            output_stream=hanging_up.stream,
+            input_stream=hanging_up.stream,
+            dimensions=(3, 1),
+            autopilot=[Suspend(handler=lambda streams: hanging_up.hang_up())],
+        ),
+        TIMEOUT,
+    )
+    raise_signal(SIGINT)
+
+    assert replaced_interrupts == [SIGINT]
+    assert sys.stdout is stdout
+
+
+# The unfinished line stays in the hung-up terminal's buffer, which the captured stream's flush fails on as it's collected.
+@pytest.mark.filterwarnings("ignore::pytest.PytestUnraisableExceptionWarning")
+async def test_an_app_whose_terminal_hangs_up_returns_though_it_cannot_write_out_an_unfinished_printed_line(
+    hanging_up: HangingUp, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(sys, "stdout", hanging_up.stream)
+
+    def print_unfinished_then_hang_up() -> None:
+        print("unfinished", end="")
+        hanging_up.hang_up()
+
+    await wait_for(
+        app(
+            breaks_output(print_unfinished_then_hang_up, then_draws=False),
+            output_stream=hanging_up.stream,
+            input_stream=hanging_up.stream,
+            dimensions=(3, 1),
+        ),
+        TIMEOUT,
+    )
+
+
+# The unfinished line stays in the hung-up terminal's buffer, which the captured stream's flush fails on as it's collected.
+@pytest.mark.filterwarnings("ignore::pytest.PytestUnraisableExceptionWarning")
+async def test_a_hangup_that_keeps_an_unfinished_line_from_stdout_still_releases_stderr(
+    hanging_up: HangingUp, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    stderr = io.StringIO()
+    monkeypatch.setattr(sys, "stdout", hanging_up.stream)
+    monkeypatch.setattr(sys, "stderr", stderr)
+    captured: list[TextIO] = []
+
+    def print_unfinished_then_hang_up() -> None:
+        captured.append(sys.stderr)
+        print("unfinished", end="")
+        print("while running", end="", file=sys.stderr)
+        hanging_up.hang_up()
+
+    await wait_for(
+        app(
+            breaks_output(print_unfinished_then_hang_up, then_draws=False),
+            output_stream=hanging_up.stream,
+            input_stream=hanging_up.stream,
+            dimensions=(3, 1),
+        ),
+        TIMEOUT,
+    )
+    captured[0].write(", after it stopped")
+
+    assert stderr.getvalue() == "while running, after it stopped"
+
+
+async def test_an_app_that_prints_to_another_terminal_that_hung_up_stops(
+    terminal: Terminal, hanging_up: HangingUp
+) -> None:
+    def hang_up_then_print() -> None:
+        hanging_up.hang_up()
+        print("printed")
+
+    await wait_for(
+        app(
+            breaks_output(hang_up_then_print, then_draws=False),
+            output_stream=Output(),
+            input_stream=terminal.stream,
+            dimensions=(3, 1),
+            stdout=hanging_up.stream,
+        ),
+        TIMEOUT,
+    )
+
+
+class FailsOnce(io.StringIO):
+    """An output stream that fails the first time `text` is written to it, with an error that has no error number."""
+
+    def __init__(self, text: str) -> None:
+        super().__init__()
+        self.text = text
+        self.has_failed = False
+
+    def write(self, text: str) -> int:
+        if text == self.text and not self.has_failed:
+            self.has_failed = True
+            raise BrokenPipeError
+        return super().write(text)
+
+
+async def test_an_app_that_fails_partway_through_taking_its_output_hands_it_back(terminal: Terminal) -> None:
+    output = FailsOnce(BRACKETED_PASTE_ON)
+
+    with pytest.raises(BrokenPipeError):
+        await wait_for(app(hi(), output_stream=output, input_stream=terminal.stream, dimensions=(3, 1)), TIMEOUT)
+
+    assert output.getvalue() == TAKE_OVER.removesuffix(BRACKETED_PASTE_ON) + HAND_BACK
+
+
+async def test_an_app_that_fails_to_take_its_terminal_raises_the_error_and_takes_nothing(
+    replaced_interrupts: list[int],
+) -> None:
+    stdout = sys.stdout
+    read_end, write_end = os.pipe()
+    os.close(write_end)
+
+    with os.fdopen(read_end) as not_a_terminal, pytest.raises(termios.error):
+        await wait_for(app(hi(), output_stream=Output(), input_stream=not_a_terminal, dimensions=(3, 1)), TIMEOUT)
+    raise_signal(SIGINT)
+
+    assert replaced_interrupts == [SIGINT]
+    assert sys.stdout is stdout
+
+
+async def test_an_app_whose_output_hangs_up_stops_and_puts_its_input_terminal_back(
+    terminal: Terminal, hanging_up: HangingUp
+) -> None:
+    before = terminal.settings()
+
+    await wait_for(
+        app(
+            breaks_output(hanging_up.hang_up, then_draws=True),
+            output_stream=hanging_up.stream,
+            input_stream=terminal.stream,
+            dimensions=(3, 1),
+        ),
+        TIMEOUT,
+    )
+
+    assert terminal.settings() == before
+
+
+async def test_an_app_that_fails_to_hand_back_its_output_still_hands_back_the_rest(
+    terminal: Terminal, replaced_interrupts: list[int]
+) -> None:
+    before = terminal.settings()
+    read_end, write_end = os.pipe()
+    output = os.fdopen(write_end, "w")
+
+    with pytest.raises(BrokenPipeError):
+        await wait_for(
+            app(
+                breaks_output(lambda: os.close(read_end), then_draws=True),
+                output_stream=output,
+                input_stream=terminal.stream,
+                dimensions=(3, 1),
+            ),
+            TIMEOUT,
+        )
+    # What the app wrote after the pipe broke stays in the stream's buffer, which closing it fails to flush.
+    with suppress(BrokenPipeError):
+        output.close()
+    raise_signal(SIGINT)
+
+    assert terminal.settings() == before
+    assert replaced_interrupts == [SIGINT]
+    assert not get_running_loop().remove_reader(terminal.stream.fileno())
+
+
+async def test_cancelling_an_app_whose_terminal_hung_up_cancels_the_caller_and_hands_back_what_it_took(
+    hanging_up: HangingUp, replaced_interrupts: list[int]
+) -> None:
+    stdout = sys.stdout
+    started = Event()
+    running = create_task(
+        app(
+            starts(started),
+            output_stream=hanging_up.stream,
+            input_stream=hanging_up.stream,
+            dimensions=(3, 1),
+        )
+    )
+    await wait_for(started.wait(), TIMEOUT)
+
+    # Cancelled before the app can read that its terminal hung up, so only handing it back finds out.
+    hanging_up.hang_up()
+    running.cancel()
+
+    with pytest.raises(CancelledError):
+        await running
+    raise_signal(SIGINT)
+    assert replaced_interrupts == [SIGINT]
+    assert sys.stdout is stdout
 
 
 def typing_root(

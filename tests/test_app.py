@@ -1,14 +1,20 @@
 import io
 from asyncio import sleep
 from asyncio import wait_for
+from collections.abc import AsyncIterable
+from collections.abc import AsyncIterator
 from collections.abc import Awaitable
 from collections.abc import Callable
 from collections.abc import Mapping
+from datetime import timedelta
 
 import pytest
 
 from counterweight import DEFAULT_UNCLAIMED_KEYS
 from counterweight import app
+from counterweight.autopilot import AutopilotStep
+from counterweight.autopilot import Wait
+from counterweight.autopilot import WaitFor
 from counterweight.components import Component
 from counterweight.components import component
 from counterweight.controls import AnyControl
@@ -24,6 +30,7 @@ from counterweight.controls import Suspend
 from counterweight.controls import ToggleBorderHealing
 from counterweight.elements import Div
 from counterweight.elements import Text
+from counterweight.events import InputEnded
 from counterweight.events import InputEvent
 from counterweight.events import InputResponse
 from counterweight.events import KeyPressed
@@ -39,6 +46,7 @@ from counterweight.hooks import use_effect
 from counterweight.hooks import use_scroll
 from counterweight.hooks import use_state
 from counterweight.keys import Key
+from counterweight.paint import Frame
 from counterweight.styles._styles import Style
 from counterweight.styles.utilities import border
 from counterweight.styles.utilities import col
@@ -378,3 +386,65 @@ async def test_a_paste_of_a_keys_text_does_not_take_its_default() -> None:
 
 def test_ctrl_z_suspends_the_app_to_the_shell_by_default() -> None:
     assert DEFAULT_UNCLAIMED_KEYS[Key.ControlZ] == Suspend.to_shell()
+
+
+async def screen_sizes(
+    autopilot: list[AutopilotStep], resizes: AsyncIterable[TerminalResized] | None = None
+) -> list[tuple[int, int]]:
+    """The size of the screen in each screenshot an app starting at 3 by 1 takes, after `autopilot`."""
+    frames: list[Frame] = []
+
+    @component
+    def root() -> Text:
+        return Text(content="hi")
+
+    await app(
+        root(),
+        headless=True,
+        dimensions=(3, 1),
+        autopilot=[*autopilot, Screenshot(handler=frames.append), Quit()],
+        resizes=resizes,
+    )
+    return [(frame.paint.width, frame.paint.height) for frame in frames]
+
+
+async def test_an_app_keeps_the_size_a_resize_gave_it_after_a_suspension() -> None:
+    sizes = await screen_sizes([TerminalResized(dimensions=(5, 2)), Suspend(handler=lambda streams: None)])
+
+    assert sizes == [(5, 2)]
+
+
+async def test_an_app_returns_to_its_dimensions_after_a_resize_that_gives_none() -> None:
+    sizes = await screen_sizes(
+        [TerminalResized(dimensions=(5, 2)), TerminalResized(), Suspend(handler=lambda streams: None)]
+    )
+
+    assert sizes == [(3, 1)]
+
+
+async def test_a_headless_app_resizes_to_the_resizes_it_is_given() -> None:
+    async def resizes() -> AsyncIterator[TerminalResized]:
+        yield TerminalResized(dimensions=(5, 2))
+
+    sizes = await screen_sizes(
+        [WaitFor(condition=lambda frame: frame.paint.width == 5, timeout=timedelta(seconds=5))], resizes()
+    )
+
+    assert sizes == [(5, 2)]
+
+
+async def test_an_error_from_the_resizes_stops_the_app_with_it() -> None:
+    async def resizes() -> AsyncIterator[TerminalResized]:
+        yield TerminalResized(dimensions=(5, 2))
+        raise Boom
+
+    with pytest.raises(Boom):
+        await screen_sizes([Wait(duration=timedelta(seconds=5))], resizes())
+
+
+async def test_input_ending_quits_the_app() -> None:
+    @component
+    def root() -> Text:
+        return Text(content="hi")
+
+    await wait_for(app(root(), headless=True, dimensions=(3, 1), autopilot=[InputEnded()]), 5)

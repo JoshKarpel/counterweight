@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import io
 import json
 from collections.abc import Iterable
@@ -59,6 +60,7 @@ from counterweight.events import Receiver
 from counterweight.events import TerminalResized
 from counterweight.geometry import Position
 from counterweight.hooks import use_clock
+from counterweight.hooks import use_effect
 from counterweight.hooks import use_state
 from counterweight.keys import Key
 from counterweight.styles._styles import Color
@@ -374,6 +376,27 @@ async def test_an_app_that_stops_with_an_error_records_an_exit_of_1(tmp_path: Pa
     assert read(path)[1][-1][1:] == ["x", "1"]
 
 
+async def test_an_app_that_is_cancelled_records_an_exit_of_0(tmp_path: Path) -> None:
+    path = tmp_path / "x.cast"
+    started = asyncio.Event()
+
+    @component
+    def root() -> Text:
+        async def signal_started() -> None:
+            started.set()
+
+        use_effect(signal_started, deps=())
+        return Text(content="")
+
+    running = asyncio.create_task(app(root(), headless=True, dimensions=(3, 1), recording=Recording(path)))
+    await asyncio.wait_for(started.wait(), 5)
+    running.cancel()
+
+    with pytest.raises(asyncio.CancelledError):
+        await running
+    assert read(path)[1][-1][1:] == ["x", "0"]
+
+
 def test_a_suspension_is_cut_out_of_the_recording_and_marked() -> None:
     stream = io.StringIO()
     now = [timedelta()]
@@ -437,3 +460,28 @@ async def test_a_recording_leaves_out_a_copy_the_app_writes_to_its_terminal(tmp_
     copy = clipboard_instructions("hi")
     assert copy in output.getvalue()
     assert not any(copy in str(data) for _, code, data in read(path)[1] if code == "o")
+
+
+async def test_a_recording_on_the_systems_clock_counts_from_when_the_app_started(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("counterweight.clock.monotonic", lambda: 1000.0)
+    path = tmp_path / "started.cast"
+
+    await app(typing(), headless=True, dimensions=(5, 1), autopilot=[Quit()], recording=Recording(path))
+
+    _, *events = (json.loads(line) for line in path.read_text().splitlines())
+    assert {interval for interval, _, _ in events} == {0}
+
+
+async def test_a_component_that_mounts_with_the_app_reads_its_clock_in_its_first_render() -> None:
+    readings: list[datetime] = []
+
+    @component
+    def clocked() -> Text:
+        readings.append(use_clock(timedelta(seconds=1)).now)
+        return Text(content="hi")
+
+    await app(clocked(), headless=True, dimensions=(5, 1), autopilot=[Quit()], clock=FrozenClock(STARTED))
+
+    assert set(readings) == {STARTED}

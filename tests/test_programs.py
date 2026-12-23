@@ -1,6 +1,13 @@
+import os
 import signal
+from asyncio import CancelledError
+from asyncio import create_subprocess_exec
+from asyncio import create_task
+from asyncio import gather
+from asyncio import sleep
 from collections.abc import Iterator
 from dataclasses import dataclass
+from datetime import timedelta
 from pathlib import Path
 
 import pytest
@@ -13,6 +20,7 @@ from counterweight.programs import FailedToStart
 from counterweight.programs import TerminalStreams
 from counterweight.programs import edit_file
 from counterweight.programs import edit_text
+from counterweight.programs import hang_up
 from counterweight.programs import preferred_editor
 from counterweight.programs import run_program
 
@@ -137,6 +145,77 @@ async def test_the_apps_signal_handlers_are_restored_once_the_program_exits(
     signal.raise_signal(signal.SIGQUIT)
 
     assert recorded_signals == [signal.SIGINT, signal.SIGQUIT]
+
+
+async def test_signals_are_swallowed_until_the_last_of_several_programs_exits_and_then_restored(
+    file_terminal: FileTerminal, recorded_signals: list[int], tmp_path: Path
+) -> None:
+    first_exited = tmp_path / "first-exited"
+
+    async def run_first() -> None:
+        await run_program(["true"], file_terminal.streams)
+        signal.raise_signal(signal.SIGINT)
+        first_exited.touch()
+
+    await gather(
+        run_first(),
+        run_program(["sh", "-c", 'until [ -e "$0" ]; do sleep 0.01; done', str(first_exited)], file_terminal.streams),
+    )
+    swallowed = list(recorded_signals)
+    signal.raise_signal(signal.SIGINT)
+    signal.raise_signal(signal.SIGQUIT)
+
+    assert (swallowed, recorded_signals) == ([], [signal.SIGINT, signal.SIGQUIT])
+
+
+def pid_written_to(path: Path) -> int | None:
+    """The process ID a program wrote to `path`, or `None` if it hasn't yet."""
+    written = path.read_text() if path.exists() else ""
+    return int(written) if written.endswith("\n") else None
+
+
+@pytest.mark.parametrize(
+    ("on_hangup", "shown"),
+    [
+        pytest.param("echo hung up; exit", "hung up\n", id="exits"),
+        pytest.param("", "", id="ignores-it"),
+    ],
+)
+async def test_cancelling_a_program_hangs_it_up_and_kills_it_if_it_goes_on(
+    file_terminal: FileTerminal,
+    recorded_signals: list[int],
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    on_hangup: str,
+    shown: str,
+) -> None:
+    if not on_hangup:
+        monkeypatch.setattr("counterweight.programs.HANGUP_GRACE", timedelta(milliseconds=50))
+    pid_file = tmp_path / "pid"
+    # It ends by itself after a few seconds, so one that nothing kills says so and doesn't outlive the suite.
+    script = f"trap '{on_hangup}' HUP; echo $$ > \"$0\"; for _ in $(seq 500); do sleep 0.01; done; echo survived"
+    running = create_task(run_program(["sh", "-c", script, str(pid_file)], file_terminal.streams))
+    while (pid := pid_written_to(pid_file)) is None:  # noqa: ASYNC110 (nothing signals that a program wrote a file)
+        await sleep(0.01)
+
+    running.cancel()
+
+    with pytest.raises(CancelledError):
+        await running
+    with pytest.raises(ProcessLookupError):
+        os.kill(pid, 0)
+    assert file_terminal.shown.read_text() == shown
+    signal.raise_signal(signal.SIGINT)
+    assert recorded_signals == [signal.SIGINT]
+
+
+async def test_hanging_up_a_program_that_has_already_exited_does_nothing() -> None:
+    process = await create_subprocess_exec("true")
+    await process.wait()
+
+    await hang_up(process)
+
+    assert process.returncode == 0
 
 
 @pytest.mark.parametrize(
