@@ -1,5 +1,74 @@
 # Changelog
 
+## Next
+
+### Added
+
+- [#475](https://github.com/JoshKarpel/counterweight/pull/475)
+  Added `app(resizes=...)`, an async iterable of `TerminalResized` events the app takes its resizes from,
+  rather than handling `SIGWINCH`, for an app on a terminal that isn't its process's own,
+  such as one of several sharing a process that serves each connection its own
+  (see [Sharing a process with other apps](app.md#sharing-a-process-with-other-apps)).
+
+- [#475](https://github.com/JoshKarpel/counterweight/pull/475)
+  Added `app(quit_on_interrupt=False)`, which leaves the process's `SIGINT` handler alone.
+  With `resizes` too, the app installs no signal handlers of its own.
+
+- [#480](https://github.com/JoshKarpel/counterweight/pull/480)
+  `markdown` and `markdown_document` take `block_renderers` and `span_renderers`,
+  mappings from each type of Markdown node to the function that draws it, such as a code block that folds.
+  Each is given a `MarkdownContext`, which renders the nodes inside its own,
+  and `BLOCK_RENDERERS` and `SPAN_RENDERERS` hold the defaults to merge yours over, and for yours to call.
+  The parts of a block, such as a list's items and a table's cells, have renderers too
+  (see [Renderers](rich-text/markdown.md#renderers)).
+
+- [#480](https://github.com/JoshKarpel/counterweight/pull/480)
+  `markdown` and `markdown_document` take a `parser`, and `markdown_parser` makes one to add markdown-it plugins to,
+  whose new types of node the renderers draw (see [More syntax](rich-text/markdown.md#more-syntax)).
+
+### Changed
+
+- [#475](https://github.com/JoshKarpel/counterweight/pull/475)
+  Cancelling the task running `app` stops it as `Quit` does, before the `CancelledError` propagates:
+  what its effects print as they stop is printed, an inline app leaves its last frame in the terminal,
+  and a recording ends with an exit of 0 (see [Stopping it](app.md#stopping-it)).
+
+- [#480](https://github.com/JoshKarpel/counterweight/pull/480)
+  Counterweight requires `mdit-py-plugins` 0.7 or later,
+  the first release that parses [a bare URL inside a link's text](https://github.com/executablebooks/mdit-py-plugins/issues/160).
+
+### Fixed
+
+- [#480](https://github.com/JoshKarpel/counterweight/pull/480)
+  Markdown with emphasis nested hundreds of levels deep, such as a word between two long runs of `*`s,
+  no longer raises `RecursionError`: its text is drawn with the outermost 20 levels.
+
+- [#481](https://github.com/JoshKarpel/counterweight/pull/481)
+  `app`'s `output_stream`, `input_stream`, `stdout`, and `stderr` default to the standard streams in place
+  when the app starts, rather than the ones in place when `counterweight` was imported.
+  An app run inside `contextlib.redirect_stdout` writes to the stream it's redirected to,
+  and one run after the streams from import time were closed no longer raises `ValueError`,
+  as every app left with the defaults did in the second of two `pytest` runs in one process,
+  which is how `mutmut` runs a suite.
+
+- [#475](https://github.com/JoshKarpel/counterweight/pull/475)
+  An app whose terminal hangs up stops as `Quit` does, and `app` returns,
+  rather than running on with no input, and raising `OSError` once something stopped it.
+
+- [#475](https://github.com/JoshKarpel/counterweight/pull/475)
+  An app that stops or suspends puts back the `SIGWINCH` handler it replaced, rather than the default one,
+  and an error handing back one part of the terminal no longer keeps the rest from being handed back.
+
+- [#475](https://github.com/JoshKarpel/counterweight/pull/475)
+  An app keeps the size a `TerminalResized` gave it when it resumes from a suspension,
+  rather than going back to `app`'s `dimensions` or the terminal's size.
+
+- [#475](https://github.com/JoshKarpel/counterweight/pull/475)
+  Cancelling an app while `Suspend.to_program` or another `run_program` runs hangs the program up,
+  rather than leaving it running on the terminal,
+  and apps sharing a process whose programs overlap put back the `SIGINT` and `SIGQUIT` handlers
+  once the last program exits, rather than swallowing both signals from then on.
+
 ## `0.2.1`
 
 Released `2026-12-09`

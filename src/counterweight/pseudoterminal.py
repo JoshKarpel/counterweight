@@ -10,7 +10,6 @@ Linux and macOS only.
 
 from __future__ import annotations
 
-import errno
 import fcntl
 import os
 import signal
@@ -43,6 +42,7 @@ from typing import Literal
 from typing import overload
 
 from counterweight._context_vars import current_task_group
+from counterweight._input import read_input
 from counterweight.hooks import Ref
 from counterweight.hooks import use_effect
 from counterweight.hooks import use_memo
@@ -52,8 +52,6 @@ from counterweight.programs import NO_PROGRAM
 from counterweight.programs import Exited
 from counterweight.programs import FailedToStart
 from counterweight.programs import TimedOut
-
-READ_SIZE = 2**16
 
 TERMINAL_ENVIRONMENT = frozendict({"TERM": "xterm-256color", "COLORTERM": "truecolor"})
 """What every program is told about the terminal it's on, under the caller's `env`."""
@@ -354,19 +352,14 @@ async def run_pty(
 def read_output(master: int) -> bytes | None:
     """
     The next read of what the program on the terminal `master` wrote, `b""` at end of file,
-    which comes once nothing holds the program's side of the terminal open
-    (macOS reads it as nothing, and Linux fails the read with `EIO`),
+    which comes once nothing holds the program's side of the terminal open (see `read_input`),
     or `None` if there's nothing to read yet, as a reader woken with nothing waiting finds.
     Raises any other error reading.
     """
     try:
-        return os.read(master, READ_SIZE)
+        return read_input(master)
     except BlockingIOError:
         return None
-    except OSError as e:
-        if e.errno == errno.EIO:  # pragma: linux only
-            return b""
-        raise
 
 
 async def end_process_group(process: Process, grace: timedelta) -> None:

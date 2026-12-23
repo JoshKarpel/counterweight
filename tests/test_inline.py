@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import fcntl
 import io
 import json
@@ -10,8 +11,11 @@ import pty
 import struct
 import termios
 from asyncio import wait_for
+from collections.abc import AsyncIterator
 from collections.abc import Sequence
 from contextlib import suppress
+from datetime import timedelta
+from functools import partial
 from pathlib import Path
 from threading import Event
 from threading import Thread
@@ -29,6 +33,7 @@ from counterweight._output import Frame
 from counterweight._output import output_control_stop
 from counterweight.asciicast import Recording
 from counterweight.autopilot import AutopilotStep
+from counterweight.autopilot import WaitFor
 from counterweight.components import Component
 from counterweight.components import component
 from counterweight.controls import Print
@@ -49,6 +54,7 @@ from counterweight.geometry import Position
 from counterweight.handlers import on_click
 from counterweight.hooks import use_effect
 from counterweight.hooks import use_state
+from counterweight.programs import TerminalStreams
 from counterweight.styles.utilities import col
 from counterweight.styles.utilities import min_height
 from counterweight.styles.utilities import overflow_y_scroll
@@ -292,6 +298,103 @@ async def test_a_suspended_inline_app_erases_its_region_before_handing_the_termi
     assert shown_after(0, during[0], (16, 5)) == ["", "", "", "", ""]
 
 
+async def test_an_inline_app_that_stops_while_suspended_writes_nothing_more_to_the_terminal(terminal: Terminal) -> None:
+    during: list[str] = []
+    output = io.StringIO()
+
+    def interrupted(streams: TerminalStreams) -> None:
+        during.append(output.getvalue())
+        raise KeyboardInterrupt
+
+    await app(
+        rows(2),
+        output_stream=output,
+        input_stream=terminal.stream,
+        dimensions=(16, 5),
+        viewport=Inline(),
+        autopilot=[Suspend(handler=interrupted)],
+    )
+
+    assert during == [output.getvalue()]
+
+
+async def test_an_inline_app_that_stops_after_a_suspension_leaves_the_prompt_below_its_last_frame(
+    terminal: Terminal,
+) -> None:
+    written = await run_on_terminal(terminal, rows(2), [Suspend(handler=lambda streams: None)], Inline(), (16, 5))
+
+    assert shown_after(1, written, (16, 5), then=b"$ next") == [
+        "$ history 0",
+        "row 0 wraps",
+        "row 1 wraps",
+        "$ next",
+        "",
+    ]
+
+
+async def test_an_inline_app_resized_while_suspended_first_draws_at_its_new_size(terminal: Terminal) -> None:
+    sent: asyncio.Queue[TerminalResized] = asyncio.Queue()
+    received = asyncio.Event()
+    output = io.StringIO()
+    before_resuming: list[str] = []
+
+    async def resizes() -> AsyncIterator[TerminalResized]:
+        yield await sent.get()
+        received.set()
+
+    async def resize(streams: TerminalStreams) -> None:
+        sent.put_nowait(TerminalResized(dimensions=(8, 5)))
+        await received.wait()
+        before_resuming.append(output.getvalue())
+
+    await wait_for(
+        app(
+            rows(2),
+            output_stream=output,
+            input_stream=terminal.stream,
+            dimensions=(16, 5),
+            viewport=Inline(),
+            resizes=resizes(),
+            autopilot=[Suspend(handler=resize), Quit()],
+        ),
+        5,
+    )
+
+    resumed = output.getvalue().removeprefix(before_resuming[0])
+    assert shown_after(0, resumed, (8, 5)) == ["row 0 wr", "row 1 wr", "", "", ""]
+
+
+async def test_an_inline_app_whose_first_render_fails_leaves_the_prompt_where_it_started(terminal: Terminal) -> None:
+    output = io.StringIO()
+
+    @component
+    def broken() -> Text:
+        raise ValueError("no first frame")
+
+    with pytest.raises(ValueError, match="no first frame"):
+        await app(
+            broken(),
+            output_stream=output,
+            input_stream=terminal.stream,
+            dimensions=(16, 3),
+            viewport=Inline(),
+        )
+
+    assert shown_after(1, output.getvalue(), (16, 3), then=b"$ next") == ["$ history 0", "$ next", ""]
+
+
+async def test_a_condition_waits_on_an_inline_region_without_what_was_printed_above_it() -> None:
+    seen: list[list[str]] = []
+
+    def see(frame: Frame) -> bool:
+        seen.append(held(frame))
+        return True
+
+    await terminal_frames(clickable(), [KeyPressed(key="x"), WaitFor(see, timeout=timedelta())])
+
+    assert seen == [["first", "second", "clicked nothing"]]
+
+
 async def test_a_full_screen_app_without_the_mouse_never_tracks_it(terminal: Terminal) -> None:
     output = io.StringIO()
 
@@ -402,6 +505,38 @@ async def test_a_click_on_an_inline_region_below_what_it_printed_lands_on_the_el
     )
 
     assert frames == [["printed", "printed", "first", "second", "clicked first", ""]]
+
+
+async def test_a_click_below_prints_to_both_streams_in_one_cycle_lands_on_the_element_under_it() -> None:
+    clicked: list[str] = []
+
+    @component
+    def root() -> Div:
+        return Div(
+            style=col,
+            on_input=lambda event, _: (
+                Print(Text(content="out")),
+                Print(Text(content="err"), stream="stderr"),
+            ),
+            children=tuple(
+                Text(content=name, on_input=on_click(partial(clicked.append, name)))
+                for name in ("first", "second", "third")
+            ),
+        )
+
+    shared = io.StringIO()
+    await app(
+        root(),
+        headless=True,
+        dimensions=(16, 6),
+        viewport=Inline(mouse=True),
+        output_stream=shared,
+        stdout=shared,
+        stderr=shared,
+        autopilot=[KeyPressed(key="x"), *click_at(2), Quit()],
+    )
+
+    assert clicked == ["first"]
 
 
 async def test_a_click_above_an_inline_region_is_dropped() -> None:

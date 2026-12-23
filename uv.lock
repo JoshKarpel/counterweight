@@ -9,6 +9,7 @@ exclude-newer-span = "P7D"
 [options.exclude-newer-package]
 evp = false
 waxy = false
+without-async = false
 without-cli = false
 without-logging = false
 without-streams = false
@@ -257,7 +258,7 @@ dev = [
 requires-dist = [
     { name = "evp", specifier = ">=0.1.0" },
     { name = "markdown-it-py", specifier = ">=4.1" },
-    { name = "mdit-py-plugins", specifier = ">=0.5" },
+    { name = "mdit-py-plugins", specifier = ">=0.7" },
     { name = "more-itertools", specifier = ">=9.1" },
     { name = "pillow", specifier = ">=13" },
     { name = "pygments", specifier = ">=2.17" },

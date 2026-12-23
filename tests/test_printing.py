@@ -8,8 +8,12 @@ import json
 import os
 import pty
 import struct
+import sys
 import termios
 from collections.abc import Sequence
+from datetime import UTC
+from datetime import datetime
+from datetime import timedelta
 from pathlib import Path
 
 import pytest
@@ -27,6 +31,7 @@ from counterweight._paint import Cell
 from counterweight._paint import Paint
 from counterweight.asciicast import Recording
 from counterweight.autopilot import AutopilotStep
+from counterweight.clock import FrozenClock
 from counterweight.components import Component
 from counterweight.components import component
 from counterweight.controls import Print
@@ -41,10 +46,13 @@ from counterweight.events import InputEvent
 from counterweight.events import KeyPressed
 from counterweight.events import Receiver
 from counterweight.geometry import Rects
+from counterweight.gradients import linear_gradient
+from counterweight.hooks import use_clock
 from counterweight.hooks import use_effect
 from counterweight.hooks import use_rects
 from counterweight.hooks import use_state
 from counterweight.styles import CellStyle
+from counterweight.styles import Style
 from counterweight.styles._styles import Color
 from counterweight.styles._styles import as_solid
 from counterweight.styles._styles import resolve_cell_style
@@ -54,6 +62,7 @@ from counterweight.styles.utilities import border_light
 from counterweight.styles.utilities import col
 from counterweight.styles.utilities import inset_top
 from counterweight.styles.utilities import row
+from counterweight.styles.utilities import size
 from counterweight.styles.utilities import text_wrap_stable
 from tests.terminal import Terminal
 
@@ -236,6 +245,44 @@ async def test_a_printed_components_effects_never_start_and_it_measures_nothing(
     assert [rects.border.width for rects in measured] == [0]
 
 
+async def test_a_printed_component_reads_the_apps_clock() -> None:
+    @component
+    def stamped() -> Text:
+        return Text(content=f"{use_clock(timedelta(seconds=1)).now:%H:%M:%S}")
+
+    @component
+    def root() -> Text:
+        return Text(content="region", on_input=lambda event, _: Print(stamped()))
+
+    clock = FrozenClock(datetime(2026, 3, 14, 15, 9, 26, tzinfo=UTC))
+    frames = await terminal_frames(root(), [KEY, SHOT], clock=clock)
+
+    assert frames == [["15:09:26", "region", "", ""]]
+
+
+async def test_a_printed_gradient_follows_the_apps_cell_aspect_ratio() -> None:
+    gradient = linear_gradient(Color(0, 0, 0), Color(255, 255, 255), angle=135)
+    box = Div(style=size(3, 3) | Style(content_color=gradient))
+    frames: list[Frame] = []
+
+    @component
+    def root() -> Div:
+        return Div(style=col, on_input=lambda event, _: Print(box), children=(box,))
+
+    await app(
+        root(),
+        headless=True,
+        dimensions=(3, 6),
+        viewport=Inline(),
+        cell_aspect_ratio=1,
+        autopilot=[KEY, Screenshot(handler=frames.append, include_scrollback=True), Quit()],
+    )
+
+    printed_and_region = [[cell.style.background for cell in line] for line in frames[0].paint.rows()]
+    assert len({background for line in printed_and_region for background in line}) > 1
+    assert printed_and_region[:3] == printed_and_region[3:]
+
+
 @pytest.mark.parametrize("stream", ["stdout", "stderr"])
 async def test_a_print_to_a_stream_that_isnt_a_terminal_is_plain_text_as_wide_as_it_is(stream: str) -> None:
     streams = {"stdout": io.StringIO(), "stderr": io.StringIO()}
@@ -258,13 +305,25 @@ def set_size(fd: int, columns: int, rows: int) -> None:
     fcntl.ioctl(fd, termios.TIOCSWINSZ, struct.pack("HHHH", rows, columns, 0, 0))
 
 
+@pytest.mark.parametrize("name", ["stdout", "stderr"])
+async def test_a_print_goes_to_the_standard_stream_in_place_when_the_app_starts(
+    monkeypatch: pytest.MonkeyPatch, name: str
+) -> None:
+    replaced = io.StringIO()
+    monkeypatch.setattr(sys, name, replaced)
+
+    await terminal_frames(logger_app(("printed",), stream=name), [KEY], output_stream=io.StringIO())
+
+    assert replaced.getvalue() == "printed\n"
+
+
 async def test_a_print_to_another_terminal_is_styled_at_its_width(terminal: Terminal) -> None:
     reader, program = pty.openpty()
     set_size(program, 6, 5)
     try:
         with os.fdopen(program, "w") as other:
             await app(
-                logger_app(("wraps at six",)),
+                logger_app(("wrap at six",)),
                 output_stream=io.StringIO(),
                 input_stream=terminal.stream,
                 dimensions=(16, 4),
@@ -279,7 +338,7 @@ async def test_a_print_to_another_terminal_is_styled_at_its_width(terminal: Term
     with Emulator(6, 5, on_reply=lambda reply: None) as emulator:
         emulator.feed(written)
         lines = ["".join(cell.grapheme for cell in line).rstrip() for line in emulator.snapshot().lines]
-    assert lines[:2] == ["wraps", "at six"]
+    assert lines[:2] == ["wrap", "at six"]
     assert b"\x1b[" in written
 
 

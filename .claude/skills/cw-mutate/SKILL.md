@@ -1,6 +1,6 @@
 ---
 name: cw-mutate
-description: Mutation testing workflow for the counterweight project with mutmut. Use when running `just mutate`, triaging or killing surviving mutants, judging whether a counterweight mutant is equivalent, or checking how well the tests pin the shadow tree, hooks, and equivalence logic. Holds the project's known equivalent mutants and its mutmut traps; load it alongside the general `mutation-testing-python` skill.
+description: Mutation testing workflow for the counterweight project with mutmut. Use before finishing any change to logic in `src/counterweight`, whose mutants have to be killed, and when running `just mutate`, triaging or killing surviving mutants, judging whether a counterweight mutant is equivalent, or checking how well the tests pin the shadow tree, hooks, and equivalence logic. Holds the project's known equivalent mutants and its mutmut traps; load it alongside the general `mutation-testing-python` skill.
 ---
 
 # Counterweight Mutation Testing
@@ -57,7 +57,7 @@ and a run that crashed can leave mutants marked "no tests" that never ran.
   so state a test leaves in a module or class, like a `ClassVar` list it appends to, has to be reset by the test.
 - **Code that runs at import never runs under a mutant.** mutmut imports the source in its parent process,
   so a module-level table built by calling a function (`input_parsing`'s `ALT_KEYS` and `SEQUENCE_KEYS`,
-  `text_editing`'s `KEY_EDITS`, `markdown`'s `PARSER` patched by `wrap_gfm_autolink_rules`) is built by the unmutated
+  `text_editing`'s `KEY_EDITS`, `markdown`'s `PARSER` built by `markdown_parser`) is built by the unmutated
   function, and tests that only read the table can't see that function's mutants.
   Test such a function by calling it directly (`sequence_keys()`, `move_to(word_start)`), as its own contract.
 - **Decorators run before any mutant does.** mutmut imports the test modules in its parent process,
@@ -130,8 +130,16 @@ Each is equivalent for the reason given; recheck the reason, not just the shape,
 ### App
 
 - **`render_loop`'s truthiness swaps.** `should_quit`, `should_bell` and `should_render` set to `None`,
-  `should_suspend` set to `""`, `events = None` after a timeout, `is_suspended = None`, `should_clear = None`
-  after a frame, and `FocusPrevious`'s `is_forward=None`: each is only read for truthiness.
+  `should_suspend` and the initial `resized_to` set to `""`, `events = None` after a timeout,
+  `is_suspended = None` where it's `False`, `was_unsettled = None`, `should_clear = None` after a frame,
+  `print_target`'s `headless=None`, `frame_on_screen`'s `include_scrollback=None`,
+  and `FocusPrevious`'s `is_forward=None`: each is only read for truthiness.
+- **`answer_from_emulator`'s `is_final`, `None` or `False`.** The emulator hands over each reply whole,
+  so `parse_input` finds nothing cut off for `is_final` to decide.
+- **`render_loop`'s initial `routing = None`.** The first pass of the loop always renders, which replaces it,
+  before the loop handles any control that reads it.
+- **`print_held`'s `held_prints or not headless`.** With nothing held, it writes an empty string,
+  and a headless app's `on_terminal` writes nothing.
 - **`render_loop`'s initial `should_clear`, `None` or `False`.** `handle_screen_size_change` sets it to `True`
   before the first frame reads it, and the `finally` block never reads it.
 - **`handle_control`'s `case None: pass` dropped.** A `match` with no matching case does nothing.
@@ -140,7 +148,8 @@ Each is equivalent for the reason given; recheck the reason, not just the shape,
   The screen element has an explicit size and grid tracks, so the space offered to it changes nothing.
 - **`screen_element_style`'s `size_width` and `size_height`, `None` or dropped.**
   The explicit grid tracks already size the screen element.
-- **`layout_changes(None, shadow)` in place of the previous shadow.** Every node is created again,
+- **`layout_changes(None, shadow)` in place of the previous shadow, and `settle`'s `previous=None`,
+  which it only passes there.** Every node is created again,
   which lays out the same; it only throws away taffy's cached layout.
 - **`render_loop`'s `requested_focus = ""`** (initially, in `refocus`, after a render, and when nothing renders),
   and `settle`'s `requested = ""`.
@@ -181,20 +190,18 @@ Each is equivalent for the reason given; recheck the reason, not just the shape,
 
 ### Markdown and highlighting
 
-- **`block`'s and `span`'s `case _` dropped, and their `ValueError(None)`**: `PARSER` enables no rule that makes
-  any other block or inline span, so the arm never runs (it's `# pragma: no cover` for the same reason).
-- **`block`'s `split(maxsplit=2)` for a fence's info string**: `fenced_code` reads only the first word,
+- **`markdown_parser`'s `allow_space`, `allow_digits` and `allow_blank_lines` as `None`**:
+  the plugin only tests whether each is true.
+- **`fence`'s `split(maxsplit=2)` for the info string**: `fence` reads only the first word,
   and whether there is one.
-- **Lexer names in another case, and `"XXtextXX"`** (`"YAML"` in `block`, `"TEXT"` and `"XXtextXX"` in `fenced_code`):
+- **Lexer names in another case, and `"XXtextXX"`** (`"YAML"` in `front_matter`, `"TEXT"` and `"XXtextXX"` in `fence`):
   Pygments looks lexers up by lowercased alias, and an unknown name raises `ClassNotFound`,
-  which `fenced_code` answers with the same `"text"` block.
-- **`fill(2)` on display math beside its label, and `grow(2)` on `marked`'s column (a list item's or a footnote's)**: each is the only
+  which `fence` answers with the same `"text"` block.
+- **`fill(2)` on display math beside its label, and `grow(2)` on `beside`'s column (a list item's or a footnote's)**: each is the only
   growing child of its row, so it takes all the free space whatever its factor.
-- **`alert`'s title spans with `styles=None`**: markdown-it writes the title as the alert's kind, one text token,
-  and `span` reads no style for text.
-- **`zip(..., strict=True)` dropped, `False` or `None`, in `wrap_gfm_autolink_rules`, `list_block` and `footnotes`**:
-  markdown-it's default rule chain holds every enabled rule, so it's as long as `get_active_rules()`,
-  and list markers and footnote numbers are built one per item and one per footnote.
+- **`zip(..., strict=True)` dropped, `False` or `None`, in `marked_blocks`**:
+  list markers and footnote numbers are built one per item and one per footnote.
+- **`&` for `|` in `as_tuple`'s type parameter bound**: Python evaluates a bound only when asked for it, so mypy alone reads it.
 
 ### Layout
 

@@ -31,6 +31,7 @@ from counterweight.styles.utilities import col
 from counterweight.styles.utilities import display_none
 from counterweight.styles.utilities import overflow_y_scroll
 from counterweight.styles.utilities import size
+from tests.devlog import devlog_lines
 
 HANDLE = ElementHandle()
 SIZED = ElementHandle()
@@ -129,6 +130,29 @@ async def test_a_component_that_grows_whenever_it_measures_itself_paints_stale_a
     # More renders than one frame's, so frames after the first carry on from where the last left off.
     assert len(widths) > 1 + SETTLING_PASSES
     assert unsettled_warnings(caplog) == 1
+
+
+async def test_the_devlog_records_how_many_components_a_frame_painted_with_stale_measurements() -> None:
+    @component
+    def root() -> Div:
+        return Div(style=col, children=(grows([]), grows([])))
+
+    with devlog_lines() as lines:
+        await app(root(), headless=True, dimensions=(40, 2), autopilot=[Quit()])
+
+    assert [line for line in lines if line.startswith("WARNING")] == [
+        f"WARNING  counterweight._app Painted a frame with stale measurements after {SETTLING_PASSES} passes "
+        "of re-rendering, which render again in the next frame, "
+        "so a component's size may depend on what it measures (not repeated until a frame settles) stale_readers=2"
+    ]
+
+
+async def test_a_component_still_stale_after_a_frame_renders_first_in_the_next_one() -> None:
+    with devlog_lines() as lines:
+        await app(grows([]), headless=True, dimensions=(40, 2), autopilot=[Quit()])
+
+    _, *later_frames = (line for line in lines if "Updated shadow tree" in line)
+    assert set(later_frames) == {"DEBUG    counterweight._app Updated shadow tree components_run=1"}
 
 
 async def test_a_frame_that_fails_to_settle_after_one_that_settled_warns_again(

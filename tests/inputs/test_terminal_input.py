@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import logging
 import os
+import pty
 import termios
 from asyncio import Queue
 from asyncio import get_running_loop
@@ -17,12 +18,14 @@ import pytest
 from counterweight._input import ESCAPE_TIMEOUT
 from counterweight._input import PASTE_TIMEOUT
 from counterweight._input import KeyReader
+from counterweight._input import read_input
 from counterweight._input import read_keys
 from counterweight._input import start_input_control
 from counterweight._input import start_reading_keys
 from counterweight._input import stop_input_control
 from counterweight._input import stop_reading_keys
 from counterweight.events import AnyEvent
+from counterweight.events import InputEnded
 from counterweight.events import KeyPressed
 from counterweight.events import MouseMoved
 from counterweight.events import Pasted
@@ -251,7 +254,7 @@ async def test_stopping_reading_keys_stops_the_event_loop_reading_the_stream(
     assert not is_read(terminal.stream)
 
 
-async def test_read_keys_stops_reading_at_the_end_of_its_input() -> None:
+async def test_read_keys_stops_reading_at_the_end_of_its_input_and_puts_that_it_ended() -> None:
     read_end, write_end = os.pipe()
     events: list[AnyEvent] = []
     with os.fdopen(read_end) as stream:
@@ -262,8 +265,28 @@ async def test_read_keys_stops_reading_at_the_end_of_its_input() -> None:
         read_keys(reader)
         read_keys(reader)
 
-        assert events == [KeyPressed(key="a")]
+        assert events == [KeyPressed(key="a"), InputEnded()]
         assert not is_read(stream)
+
+
+@pytest.mark.parametrize("closed_side", ["program", "user"])
+def test_reading_a_terminal_whose_other_side_closed_reads_the_end_of_input(closed_side: str) -> None:
+    user, program = pty.openpty()
+    closed, read = (program, user) if closed_side == "program" else (user, program)
+    os.close(closed)
+    try:
+        assert read_input(read) == b""
+    finally:
+        os.close(read)
+
+
+def test_reading_input_raises_any_error_but_a_hangup() -> None:
+    read_end, write_end = os.pipe()
+    os.close(read_end)
+    os.close(write_end)
+
+    with pytest.raises(OSError, match="Bad file descriptor"):
+        read_input(read_end)
 
 
 def test_read_keys_lets_an_error_putting_an_event_propagate() -> None:

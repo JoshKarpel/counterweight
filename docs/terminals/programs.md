@@ -96,6 +96,8 @@ Many editors end a file they save with a line break, so the edited text ends wit
   A `SIGINT` sent to the app from outside (`kill -INT`) is swallowed too.
 - **Ctrl+Z.** The program, the app, and whatever started the app stop together,
   as a pipeline stops in a shell, and the shell's `fg` resumes them all.
+- **Cancelling the app** hangs the program up with `SIGHUP`, as closing its terminal does,
+  and kills it if it's still running a second later, so it doesn't outlive the app on the terminal.
 
 When the program exits, the app takes the terminal again and lays out at the terminal's size,
 so resizing the terminal while the program runs is fine.
