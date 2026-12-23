@@ -8,6 +8,7 @@ import json
 import os
 import pty
 import struct
+import sys
 import termios
 from collections.abc import Sequence
 from pathlib import Path
@@ -256,6 +257,18 @@ async def test_a_print_to_a_stream_that_isnt_a_terminal_is_plain_text_as_wide_as
 def set_size(fd: int, columns: int, rows: int) -> None:
     """Sets the size of the pseudo-terminal `fd` is a side of, as a terminal emulator does when its window resizes."""
     fcntl.ioctl(fd, termios.TIOCSWINSZ, struct.pack("HHHH", rows, columns, 0, 0))
+
+
+@pytest.mark.parametrize("name", ["stdout", "stderr"])
+async def test_a_print_goes_to_the_standard_stream_in_place_when_the_app_starts(
+    monkeypatch: pytest.MonkeyPatch, name: str
+) -> None:
+    replaced = io.StringIO()
+    monkeypatch.setattr(sys, name, replaced)
+
+    await terminal_frames(logger_app(("printed",), stream=name), [KEY], output_stream=io.StringIO())
+
+    assert replaced.getvalue() == "printed\n"
 
 
 async def test_a_print_to_another_terminal_is_styled_at_its_width(terminal: Terminal) -> None:

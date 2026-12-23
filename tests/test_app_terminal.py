@@ -376,6 +376,24 @@ async def test_app_reads_keys_from_the_terminal(terminal: Terminal) -> None:
     assert pressed == [KeyPressed(key="a"), KeyPressed(key="q")]
 
 
+async def test_app_draws_on_and_reads_the_standard_streams_in_place_when_it_starts(
+    terminal: Terminal, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    output = Output()
+    monkeypatch.setattr(sys, "stdout", output)
+    monkeypatch.setattr(sys, "stdin", terminal.stream)
+
+    @component
+    def root() -> Text:
+        return Text(content="hi", style=text_black, on_input=quit_on_q)
+
+    os.write(terminal.keyboard, b"q")
+
+    await wait_for(app(root(), dimensions=(3, 1)), TIMEOUT)
+
+    assert output.getvalue() == TAKE_OVER + HI + HAND_BACK
+
+
 async def typed_into_text_input(terminal: Terminal, typed: bytes) -> str:
     """
     The value of a focused text input once `typed` reaches it in one read, followed by Enter,

@@ -472,8 +472,8 @@ def frame_changes(viewport: Viewport, previous: Paint | None, paint: Paint) -> t
 
 async def app(
     root: Component,
-    output_stream: TextIO = sys.stdout,
-    input_stream: TextIO = sys.stdin,
+    output_stream: TextIO | None = None,
+    input_stream: TextIO | None = None,
     headless: bool = False,
     dimensions: tuple[int, int] | None = None,
     autopilot: Iterable[AutopilotStep] = (),
@@ -487,8 +487,8 @@ async def app(
     clipboard_handler: Callable[[str], object] | None = None,
     collect_garbage_between_frames: bool = True,
     viewport: FullScreen | Inline = FullScreen(),
-    stdout: TextIO = sys.stdout,
-    stderr: TextIO = sys.stderr,
+    stdout: TextIO | None = None,
+    stderr: TextIO | None = None,
     capture_output: bool = True,
     resizes: AsyncIterable[TerminalResized] | None = None,
     quit_on_interrupt: bool = True,
@@ -506,9 +506,11 @@ async def app(
         root: The root [component][counterweight.components.component] of the application, already called
             with its arguments, such as `app(root(path))`.
         output_stream: The stream to which the application will write its output.
+            If `None`, whatever `sys.stdout` is when the application starts.
             To draw on the terminal while standard output is a pipe, as a picker run in `vim $(picker)` does,
             pass `/dev/tty` opened for writing.
         input_stream: The stream from which the application will read its input.
+            If `None`, whatever `sys.stdin` is when the application starts.
         headless: If `True`, the application will not attempt to read from the input stream or write to the output stream.
             This is primarily useful when combined with the `autopilot` parameter.
         dimensions: The dimensions of the terminal window, in characters.
@@ -606,10 +608,12 @@ async def app(
             or [`Inline`][counterweight.Inline], a region below the prompt as tall as the root's content,
             which stays in the terminal when the application stops.
         stdout: Where a [`Print`][counterweight.controls.Print] to `"stdout"` goes, as `print` writes to `sys.stdout`.
+            If `None`, whatever `sys.stdout` is when the application starts.
             A stream that's the application's terminal, `output_stream` itself or the same terminal device,
             shows what's printed above an inline application's region,
             and any other gets it as it is, as plain text if it isn't a terminal.
         stderr: Where a [`Print`][counterweight.controls.Print] to `"stderr"` goes, as `stdout` does for `"stdout"`.
+            If `None`, whatever `sys.stderr` is when the application starts.
         capture_output: If `True`, the default, `sys.stdout` and `sys.stderr` are replaced while the application runs,
             unless it's headless, with streams that print each line written to them,
             as a [`Print`][counterweight.controls.Print] of its text to `stdout` or `stderr`, from any thread,
@@ -638,8 +642,8 @@ async def app(
         try:
             await render_loop(
                 root,
-                output_stream,
-                input_stream,
+                output_stream if output_stream is not None else sys.stdout,
+                input_stream if input_stream is not None else sys.stdin,
                 headless,
                 dimensions,
                 autopilot,
@@ -652,7 +656,10 @@ async def app(
                 clipboard_handler,
                 collect_garbage_between_frames,
                 viewport,
-                {"stdout": stdout, "stderr": stderr},
+                {
+                    "stdout": stdout if stdout is not None else sys.stdout,
+                    "stderr": stderr if stderr is not None else sys.stderr,
+                },
                 capture_output,
                 resizes,
                 quit_on_interrupt,
