@@ -127,6 +127,25 @@ just docs-build
 just pre-commit
 ```
 
+## Mutation Testing
+
+A change to logic in `src/counterweight` isn't done until its mutants are killed:
+coverage shows that a line ran, and only a mutant shows that a test would notice it change.
+Once the tests pass, run mutmut on each function the change adds or edits:
+
+```bash
+rm -rf mutants
+just mutate 'counterweight._app.x_app__mutmut_*' 'counterweight._shadow.xǁShadowTreeǁ*'
+```
+
+Kill each survivor with a test, or add it to the `cw-mutate` skill's known equivalents with the reason no test can.
+Load that skill first, since it also holds the project's traps.
+Nothing in CI runs mutmut, so say in the PR which functions it ran on and what survived.
+
+A change that leaves mutmut nothing to mutate doesn't need a run:
+docs, tests, the examples, the generated utilities, and code mutmut skips
+(module-level code, and functions with a decorator other than `staticmethod` or `classmethod`).
+
 ## Style Utilities Codegen
 
 `src/counterweight/styles/utilities.py` contains a large section of generated utility constants

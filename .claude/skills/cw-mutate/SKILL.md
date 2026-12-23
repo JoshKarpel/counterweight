@@ -1,6 +1,6 @@
 ---
 name: cw-mutate
-description: Mutation testing workflow for the counterweight project with mutmut. Use when running `just mutate`, triaging or killing surviving mutants, judging whether a counterweight mutant is equivalent, or checking how well the tests pin the shadow tree, hooks, and equivalence logic. Holds the project's known equivalent mutants and its mutmut traps; load it alongside the general `mutation-testing-python` skill.
+description: Mutation testing workflow for the counterweight project with mutmut. Use before finishing any change to logic in `src/counterweight`, whose mutants have to be killed, and when running `just mutate`, triaging or killing surviving mutants, judging whether a counterweight mutant is equivalent, or checking how well the tests pin the shadow tree, hooks, and equivalence logic. Holds the project's known equivalent mutants and its mutmut traps; load it alongside the general `mutation-testing-python` skill.
 ---
 
 # Counterweight Mutation Testing
@@ -60,9 +60,6 @@ and a run that crashed can leave mutants marked "no tests" that never ran.
   `text_editing`'s `KEY_EDITS`, `markdown`'s `PARSER` built by `markdown_parser`) is built by the unmutated
   function, and tests that only read the table can't see that function's mutants.
   Test such a function by calling it directly (`sequence_keys()`, `move_to(word_start)`), as its own contract.
-- **The clean run can fail with `I/O operation on closed file`.** `app`'s `stdout` and `stderr` default to
-  the streams `sys` had when `_app` was imported, which in the stats pass are pytest's capture streams,
-  closed by the time the clean run starts. Turn capturing off: `PYTEST_ADDOPTS=-s just mutate ...`.
 - **Decorators run before any mutant does.** mutmut imports the test modules in its parent process,
   so a module-level `@component` runs the unmutated `component`.
   A test that pins what a decorator builds has to apply it inside the test body.
