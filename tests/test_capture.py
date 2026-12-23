@@ -107,6 +107,16 @@ async def test_a_print_in_a_handler_that_quits_is_printed_before_the_app_stops(
     assert screen.shown() == ["printed 0", "status 1", "", ""]
 
 
+async def test_a_printed_line_wider_than_the_terminal_wraps_between_words(screen: Screen, terminal: Terminal) -> None:
+    @component
+    def verbose() -> Text:
+        return Text(content="region", on_input=lambda event, _: print("wrap between these words"))
+
+    await run(verbose(), screen, terminal, [KEY])
+
+    assert screen.shown() == ["wrap between", "these words", "region", ""]
+
+
 async def test_a_print_to_sys_stderr_goes_to_the_apps_stderr(screen: Screen, terminal: Terminal) -> None:
     stderr = io.StringIO()
 
@@ -221,6 +231,26 @@ async def test_a_line_an_effect_prints_as_the_app_stops_is_printed(screen: Scree
     await run(stopping(), screen, terminal, [])
 
     assert screen.shown() == ["stopped", "region", "", ""]
+
+
+async def test_a_line_an_effect_prints_as_the_app_stops_leaves_the_cursor_on_the_row_below_the_region(
+    screen: Screen, terminal: Terminal
+) -> None:
+    @component
+    def stopping() -> Text:
+        async def wait() -> None:
+            try:
+                await asyncio.Event().wait()
+            finally:
+                print("stopped")
+
+        use_effect(wait, deps=())
+        return Text(content="one\ntwo")
+
+    await run(stopping(), screen, terminal, [])
+
+    # A cursor left any lower would have scrolled the terminal, which is exactly full with the prompt's row.
+    assert screen.shown() == ["stopped", "one", "two", ""]
 
 
 async def test_a_line_an_effect_prints_as_the_app_is_cancelled_is_printed(screen: Screen, terminal: Terminal) -> None:

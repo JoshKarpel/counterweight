@@ -130,8 +130,16 @@ Each is equivalent for the reason given; recheck the reason, not just the shape,
 ### App
 
 - **`render_loop`'s truthiness swaps.** `should_quit`, `should_bell` and `should_render` set to `None`,
-  `should_suspend` set to `""`, `events = None` after a timeout, `is_suspended = None`, `should_clear = None`
-  after a frame, and `FocusPrevious`'s `is_forward=None`: each is only read for truthiness.
+  `should_suspend` and the initial `resized_to` set to `""`, `events = None` after a timeout,
+  `is_suspended = None` where it's `False`, `was_unsettled = None`, `should_clear = None` after a frame,
+  `print_target`'s `headless=None`, `frame_on_screen`'s `include_scrollback=None`,
+  and `FocusPrevious`'s `is_forward=None`: each is only read for truthiness.
+- **`answer_from_emulator`'s `is_final`, `None` or `False`.** The emulator hands over each reply whole,
+  so `parse_input` finds nothing cut off for `is_final` to decide.
+- **`render_loop`'s initial `routing = None`.** The first pass of the loop always renders, which replaces it,
+  before the loop handles any control that reads it.
+- **`print_held`'s `held_prints or not headless`.** With nothing held, it writes an empty string,
+  and a headless app's `on_terminal` writes nothing.
 - **`render_loop`'s initial `should_clear`, `None` or `False`.** `handle_screen_size_change` sets it to `True`
   before the first frame reads it, and the `finally` block never reads it.
 - **`handle_control`'s `case None: pass` dropped.** A `match` with no matching case does nothing.
@@ -140,7 +148,8 @@ Each is equivalent for the reason given; recheck the reason, not just the shape,
   The screen element has an explicit size and grid tracks, so the space offered to it changes nothing.
 - **`screen_element_style`'s `size_width` and `size_height`, `None` or dropped.**
   The explicit grid tracks already size the screen element.
-- **`layout_changes(None, shadow)` in place of the previous shadow.** Every node is created again,
+- **`layout_changes(None, shadow)` in place of the previous shadow, and `settle`'s `previous=None`,
+  which it only passes there.** Every node is created again,
   which lays out the same; it only throws away taffy's cached layout.
 - **`render_loop`'s `requested_focus = ""`** (initially, in `refocus`, after a render, and when nothing renders),
   and `settle`'s `requested = ""`.

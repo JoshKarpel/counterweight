@@ -910,6 +910,21 @@ async def test_an_app_whose_terminal_hangs_up_stops_at_the_end_of_its_input_and_
     assert sys.stdout is stdout
 
 
+async def test_the_devlog_records_a_hangup_once_however_many_operations_find_it(hanging_up: HangingUp) -> None:
+    with devlog_lines() as lines:
+        await wait_for(
+            app(
+                breaks_output(hanging_up.hang_up, then_draws=False),
+                output_stream=hanging_up.stream,
+                input_stream=hanging_up.stream,
+                dimensions=(3, 1),
+            ),
+            TIMEOUT,
+        )
+
+    assert [line for line in lines if "hung up" in line.lower()] == ["INFO     counterweight._app Terminal hung up"]
+
+
 async def test_an_app_whose_terminal_hangs_up_while_it_is_suspended_stops_when_it_resumes(
     hanging_up: HangingUp, replaced_interrupts: list[int]
 ) -> None:

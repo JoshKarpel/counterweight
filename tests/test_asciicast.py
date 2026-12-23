@@ -460,3 +460,28 @@ async def test_a_recording_leaves_out_a_copy_the_app_writes_to_its_terminal(tmp_
     copy = clipboard_instructions("hi")
     assert copy in output.getvalue()
     assert not any(copy in str(data) for _, code, data in read(path)[1] if code == "o")
+
+
+async def test_a_recording_on_the_systems_clock_counts_from_when_the_app_started(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("counterweight.clock.monotonic", lambda: 1000.0)
+    path = tmp_path / "started.cast"
+
+    await app(typing(), headless=True, dimensions=(5, 1), autopilot=[Quit()], recording=Recording(path))
+
+    _, *events = (json.loads(line) for line in path.read_text().splitlines())
+    assert {interval for interval, _, _ in events} == {0}
+
+
+async def test_a_component_that_mounts_with_the_app_reads_its_clock_in_its_first_render() -> None:
+    readings: list[datetime] = []
+
+    @component
+    def clocked() -> Text:
+        readings.append(use_clock(timedelta(seconds=1)).now)
+        return Text(content="hi")
+
+    await app(clocked(), headless=True, dimensions=(5, 1), autopilot=[Quit()], clock=FrozenClock(STARTED))
+
+    assert set(readings) == {STARTED}
