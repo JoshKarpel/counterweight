@@ -195,6 +195,7 @@ Each is equivalent for the reason given; recheck the reason, not just the shape,
   growing child of its row, so it takes all the free space whatever its factor.
 - **`zip(..., strict=True)` dropped, `False` or `None`, in `marked_blocks`**:
   list markers and footnote numbers are built one per item and one per footnote.
+- **`&` for `|` in `as_tuple`'s type parameter bound**: Python evaluates a bound only when asked for it, so mypy alone reads it.
 
 ### Layout
 
