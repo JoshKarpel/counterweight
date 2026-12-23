@@ -4,7 +4,8 @@
 
 ### Fixed
 
-- `app`'s `output_stream`, `input_stream`, `stdout`, and `stderr` default to the standard streams in place
+- [#481](https://github.com/JoshKarpel/counterweight/pull/481)
+  `app`'s `output_stream`, `input_stream`, `stdout`, and `stderr` default to the standard streams in place
   when the app starts, rather than the ones in place when `counterweight` was imported.
   An app run inside `contextlib.redirect_stdout` writes to the stream it's redirected to,
   and one run after the streams from import time were closed no longer raises `ValueError`,
