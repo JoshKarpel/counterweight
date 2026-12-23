@@ -57,7 +57,7 @@ and a run that crashed can leave mutants marked "no tests" that never ran.
   so state a test leaves in a module or class, like a `ClassVar` list it appends to, has to be reset by the test.
 - **Code that runs at import never runs under a mutant.** mutmut imports the source in its parent process,
   so a module-level table built by calling a function (`input_parsing`'s `ALT_KEYS` and `SEQUENCE_KEYS`,
-  `text_editing`'s `KEY_EDITS`, `markdown`'s `PARSER` patched by `wrap_gfm_autolink_rules`) is built by the unmutated
+  `text_editing`'s `KEY_EDITS`, `markdown`'s `PARSER` built by `markdown_parser`) is built by the unmutated
   function, and tests that only read the table can't see that function's mutants.
   Test such a function by calling it directly (`sequence_keys()`, `move_to(word_start)`), as its own contract.
 - **Decorators run before any mutant does.** mutmut imports the test modules in its parent process,
@@ -190,20 +190,18 @@ Each is equivalent for the reason given; recheck the reason, not just the shape,
 
 ### Markdown and highlighting
 
-- **`block`'s and `span`'s `case _` dropped, and their `ValueError(None)`**: `PARSER` enables no rule that makes
-  any other block or inline span, so the arm never runs (it's `# pragma: no cover` for the same reason).
-- **`block`'s `split(maxsplit=2)` for a fence's info string**: `fenced_code` reads only the first word,
+- **`markdown_parser`'s `allow_space`, `allow_digits` and `allow_blank_lines` as `None`**:
+  the plugin only tests whether each is true.
+- **`fence`'s `split(maxsplit=2)` for the info string**: `fence` reads only the first word,
   and whether there is one.
-- **Lexer names in another case, and `"XXtextXX"`** (`"YAML"` in `block`, `"TEXT"` and `"XXtextXX"` in `fenced_code`):
+- **Lexer names in another case, and `"XXtextXX"`** (`"YAML"` in `front_matter`, `"TEXT"` and `"XXtextXX"` in `fence`):
   Pygments looks lexers up by lowercased alias, and an unknown name raises `ClassNotFound`,
-  which `fenced_code` answers with the same `"text"` block.
-- **`fill(2)` on display math beside its label, and `grow(2)` on `marked`'s column (a list item's or a footnote's)**: each is the only
+  which `fence` answers with the same `"text"` block.
+- **`fill(2)` on display math beside its label, and `grow(2)` on `beside`'s column (a list item's or a footnote's)**: each is the only
   growing child of its row, so it takes all the free space whatever its factor.
-- **`alert`'s title spans with `styles=None`**: markdown-it writes the title as the alert's kind, one text token,
-  and `span` reads no style for text.
-- **`zip(..., strict=True)` dropped, `False` or `None`, in `wrap_gfm_autolink_rules`, `list_block` and `footnotes`**:
-  markdown-it's default rule chain holds every enabled rule, so it's as long as `get_active_rules()`,
-  and list markers and footnote numbers are built one per item and one per footnote.
+- **`zip(..., strict=True)` dropped, `False` or `None`, in `marked_blocks`**:
+  list markers and footnote numbers are built one per item and one per footnote.
+- **`&` for `|` in `as_tuple`'s type parameter bound**: Python evaluates a bound only when asked for it, so mypy alone reads it.
 
 ### Layout
 

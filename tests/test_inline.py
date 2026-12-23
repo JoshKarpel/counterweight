@@ -476,16 +476,14 @@ async def test_a_click_on_an_inline_region_below_what_it_printed_lands_on_the_el
 async def test_a_click_below_prints_to_both_streams_in_one_cycle_lands_on_the_element_under_it() -> None:
     clicked: list[str] = []
 
-    def on_input(event: InputEvent, _: Receiver) -> tuple[Print, Print] | None:
-        if isinstance(event, KeyPressed):
-            return Print(Text(content="out")), Print(Text(content="err"), stream="stderr")
-        return None
-
     @component
     def root() -> Div:
         return Div(
             style=col,
-            on_input=on_input,
+            on_input=lambda event, _: (
+                Print(Text(content="out")),
+                Print(Text(content="err"), stream="stderr"),
+            ),
             children=tuple(
                 Text(content=name, on_input=on_click(partial(clicked.append, name)))
                 for name in ("first", "second", "third")
