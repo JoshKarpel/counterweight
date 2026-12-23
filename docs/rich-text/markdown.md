@@ -127,8 +127,9 @@ as this document does to recolor its heading, block quote and table without losi
 ## Renderers
 
 A style changes how a node looks, and a renderer what it is.
-Pass `block_renderers` or `span_renderers` a function for each type of node you want to draw yourself,
-and the rest keep their defaults, as [react-markdown](https://github.com/remarkjs/react-markdown)'s `components` does.
+`block_renderers` and `span_renderers` map each type of node to the function that draws it.
+They default to `BLOCK_RENDERERS` and `SPAN_RENDERERS`, and what you pass takes their place whole,
+so merge the renderers you write over the defaults to keep the rest.
 Here code blocks fold when their titles are clicked, and links show the host they go to:
 
 <!-- example: markdown_renderers.py:example -->
@@ -155,11 +156,25 @@ Either can return a tuple of several, as `link_with_host` does, or `None` to lea
   and `context.spans(node.children)` for a span, such as emphasis.
   A terminal has no style sheet to cascade, so a span's chunks start from `context.text`, the style of the text around it,
   and `context.with_text(style)` is the context to render the nodes inside a styled one with.
-- `BLOCK_RENDERERS` and `SPAN_RENDERERS` hold the defaults, so a renderer can call the one it replaces,
-  as both do here, and their keys are the types you can replace.
-  A list, table, alert, or the footnotes are each drawn whole, so to change how a list's items are drawn, replace the list's renderer.
+- A renderer can call the default it replaces, as both do here.
+  The keys of `BLOCK_RENDERERS` and `SPAN_RENDERERS` are the types you can replace.
 
 A block's renderer can return a component, as `folding_fence` does, so a block can have state, focus, and effects of its own.
+
+The parts of a list, table, alert, or the footnotes are nodes with renderers of their own.
+Call a part's default with a changed context to change its text and leave its layout alone,
+as this does to cross out finished tasks and color the highest camp:
+
+<!-- example: markdown_renderers.py:parts -->
+
+![A finished task crossed out, over a table whose highest elevation is red](../assets/markdown-parts.svg)
+
+- A list item's bullet or number depends on the items around it, so its list passes it down as `context.marker`,
+  padded to line up with the others, as a browser gives an `li` its `::marker`.
+  Draw a `Text` of it beside `context.blocks(node.children)` to lay an item out yourself.
+- A table's cells are all placed in one grid, so its rows (`tr`) and sections (`thead` and `tbody`)
+  render as the cells in them. Return `None` for a row to leave it out, and one element for each cell (`th` and `td`),
+  so the cells after it stay in their columns.
 
 Define renderers at the top of a module.
 A function made while rendering is a new one every time, so `markdown_document` would parse its document again on every render.

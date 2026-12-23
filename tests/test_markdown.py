@@ -5,6 +5,7 @@ from collections.abc import Sequence
 from textwrap import dedent
 
 import pytest
+import waxy
 from markdown_it.tree import SyntaxTreeNode
 from mdit_py_plugins.deflist import deflist_plugin
 from mdit_py_plugins.superscript import superscript_plugin
@@ -772,14 +773,14 @@ def badge(label: str) -> Text:  # pragma: never runs
 def test_block_renderer_can_wrap_the_default_it_replaces() -> None:
     (plain,) = markdown("```python\na = 1\n```").children
 
-    (drawn,) = markdown("```python\na = 1\n```", block_renderers={"fence": boxed}).children
+    (drawn,) = markdown("```python\na = 1\n```", block_renderers={**BLOCK_RENDERERS, "fence": boxed}).children
 
     assert drawn == Div(style=col | border, children=(plain,))
 
 
 @pytest.mark.parametrize("source", ["> # a", "- # a", "> [!NOTE]\n> # a", "b[^1]\n\n[^1]:\n    # a"])
 def test_block_renderer_draws_blocks_inside_other_blocks(source: str) -> None:
-    document = markdown(source, block_renderers={"heading": boxed})
+    document = markdown(source, block_renderers={**BLOCK_RENDERERS, "heading": boxed})
 
     (box,) = (element for element in walk(document) if element.style == col | border)
     (heading,) = box.children
@@ -789,7 +790,7 @@ def test_block_renderer_draws_blocks_inside_other_blocks(source: str) -> None:
 
 @pytest.mark.parametrize("source", ["*a*", "# *a*", "> **b *a***", "| *a* |\n|---|", "[*a*](/b)"])
 def test_span_renderer_draws_spans_wherever_they_are(source: str) -> None:
-    document = markdown(source, span_renderers={"em": shout})
+    document = markdown(source, span_renderers={**SPAN_RENDERERS, "em": shout})
 
     contents = [
         chunk.content
@@ -802,7 +803,9 @@ def test_span_renderer_draws_spans_wherever_they_are(source: str) -> None:
 
 
 def test_span_renderer_is_given_the_style_of_the_text_around_it() -> None:
-    (quote,) = markdown("> **a `b`**", span_renderers={"code_inline": SPAN_RENDERERS["text"]}).children
+    (quote,) = markdown(
+        "> **a `b`**", span_renderers={**SPAN_RENDERERS, "code_inline": SPAN_RENDERERS["text"]}
+    ).children
 
     assert isinstance(quote, Div)
     (paragraph,) = quote.children
@@ -821,7 +824,7 @@ def test_context_counts_the_lists_around_a_block() -> None:
         depths.append(context.list_depth)
         return ()
 
-    markdown("a\n\n- b\n  1. c\n", block_renderers={"paragraph": record})
+    markdown("a\n\n- b\n  1. c\n", block_renderers={**BLOCK_RENDERERS, "paragraph": record})
 
     assert depths == [0, 1, 2]
 
@@ -834,7 +837,11 @@ def nothing(node: SyntaxTreeNode, context: MarkdownContext) -> None:
 def test_renderer_that_returns_nothing_leaves_the_node_out(
     leave_out: Callable[[SyntaxTreeNode, MarkdownContext], tuple[()] | None],
 ) -> None:
-    document = markdown("a *b* c\n\n---\n", block_renderers={"hr": leave_out}, span_renderers={"em": leave_out})
+    document = markdown(
+        "a *b* c\n\n---\n",
+        block_renderers={**BLOCK_RENDERERS, "hr": leave_out},
+        span_renderers={**SPAN_RENDERERS, "em": leave_out},
+    )
 
     (paragraph,) = document.children
     assert isinstance(paragraph, Text)
@@ -845,7 +852,7 @@ def test_block_renderer_can_return_one_element() -> None:
     def level(node: SyntaxTreeNode, context: MarkdownContext) -> Text:
         return Text(content=node.tag)
 
-    document = markdown("# a\n\n## b\n", block_renderers={"heading": level})
+    document = markdown("# a\n\n## b\n", block_renderers={**BLOCK_RENDERERS, "heading": level})
 
     assert document.children == (Text(content="h1"), Text(content="h2"))
 
@@ -854,14 +861,14 @@ def test_block_renderer_can_return_one_component() -> None:
     def titled(node: SyntaxTreeNode, context: MarkdownContext) -> Component:
         return badge(node.info)
 
-    assert markdown("```one\n```", block_renderers={"fence": titled}).children == (badge("one"),)
+    assert markdown("```one\n```", block_renderers={**BLOCK_RENDERERS, "fence": titled}).children == (badge("one"),)
 
 
 def test_span_renderer_can_return_one_chunk() -> None:
     def quoted(node: SyntaxTreeNode, context: MarkdownContext) -> Chunk:
         return Chunk(content=f"'{node.content}'")
 
-    (paragraph,) = markdown("a `b`", span_renderers={"code_inline": quoted}).children
+    (paragraph,) = markdown("a `b`", span_renderers={**SPAN_RENDERERS, "code_inline": quoted}).children
 
     assert isinstance(paragraph, Text)
     assert paragraph.content == (Chunk(content="a "), Chunk(content="'b'"))
@@ -871,7 +878,97 @@ def test_block_renderer_can_return_components() -> None:
     def badges(node: SyntaxTreeNode, context: MarkdownContext) -> tuple[Component, ...]:
         return tuple(badge(word) for word in node.content.split())
 
-    assert markdown("```\none two\n```", block_renderers={"fence": badges}).children == (badge("one"), badge("two"))
+    assert markdown("```\none two\n```", block_renderers={**BLOCK_RENDERERS, "fence": badges}).children == (
+        badge("one"),
+        badge("two"),
+    )
+
+
+@pytest.mark.parametrize(
+    ("source", "part", "count"),
+    [
+        ("- a\n- b\n", "list_item", 2),
+        ("1. a\n2. b\n", "list_item", 2),
+        ("|a|b|\n|-|-|\n|c|d|\n", "th", 2),
+        ("|a|b|\n|-|-|\n|c|d|\n|e|f|\n", "td", 4),
+        ("|a|b|\n|-|-|\n|c|d|\n|e|f|\n", "tr", 3),
+        ("|a|b|\n|-|-|\n|c|d|\n|e|f|\n", "thead", 1),
+        ("|a|b|\n|-|-|\n|c|d|\n|e|f|\n", "tbody", 1),
+        ("> [!NOTE]\n> a\n", "alert_title", 1),
+        ("a[^1]\n\n[^1]: b\n", "footnote", 1),
+        ("a[^1]\n\n[^1]:\n    # b\n", "footnote_anchor", 1),
+    ],
+)
+def test_block_renderer_draws_a_part_of_a_block(source: str, part: str, count: int) -> None:
+    document = markdown(source, block_renderers={**BLOCK_RENDERERS, part: boxed})
+
+    assert len([element for element in walk(document) if element.style == col | border]) == count
+
+
+@pytest.mark.parametrize(
+    ("source", "part", "expected"),
+    [
+        ("9. a\n10. b\n", "list_item", [(" 9.", 0, 1), ("10.", 0, 1)]),
+        ("- a\n\n- b\n", "list_item", [("•", 3, 1), ("•", 3, 1)]),
+        ("a[^1]\n\n[^1]: b\n", "footnote", [("[1]", 3, 0)]),
+    ],
+)
+def test_context_has_an_items_marker_gap_and_depth(
+    source: str, part: str, expected: list[tuple[str, int, int]]
+) -> None:
+    items = []
+
+    def record(node: SyntaxTreeNode, context: MarkdownContext) -> None:
+        items.append((context.marker, context.item_gap, context.list_depth))
+
+    markdown(source, MarkdownStyles(block_gap=3), block_renderers={**BLOCK_RENDERERS, part: record})
+
+    assert items == expected
+
+
+def test_alert_title_renderer_is_given_a_title_style_with_the_kind_merged_in() -> None:
+    seen = {}
+
+    def record(node: SyntaxTreeNode, context: MarkdownContext) -> None:
+        seen[node.type] = context.styles.alert_title
+
+    markdown("> [!TIP]\n> a\n", block_renderers={**BLOCK_RENDERERS, "alert_title": record, "paragraph": record})
+
+    assert seen == {
+        "alert_title": DEFAULT_STYLES.alert_title | DEFAULT_STYLES.alert_tip,
+        "paragraph": DEFAULT_STYLES.alert_title,
+    }
+
+
+def test_table_without_its_header_keeps_its_columns() -> None:
+    document = markdown("|a|b|\n|-|-|\n|c|d|\n|e|f|\n", block_renderers={**BLOCK_RENDERERS, "thead": omitted})
+
+    (scroller,) = document.children
+    assert isinstance(scroller, Div)
+    (grid,) = scroller.children
+    assert isinstance(grid, Div)
+    assert len(grid.children) == 4
+    assert grid.style.layout.grid_template_columns == [waxy.AUTO] * 2
+
+
+def test_context_changed_for_a_default_reaches_the_text_inside_it() -> None:
+    def struck(node: SyntaxTreeNode, context: MarkdownContext) -> tuple[Component | AnyElement, ...]:
+        return BLOCK_RENDERERS["list_item"](node, context.with_text(DEFAULT_STYLES.strikethrough))
+
+    document = markdown("- a\n", block_renderers={**BLOCK_RENDERERS, "list_item": struck})
+
+    assert Text(
+        content=(Chunk(content="a", style=DEFAULT_STYLES.strikethrough),), style=DEFAULT_STYLES.paragraph
+    ) in list(walk(document))
+
+
+def test_renderers_take_the_place_of_all_the_defaults() -> None:
+    with pytest.raises(
+        LookupError, match="No renderer for Markdown node type 'paragraph': add one to `block_renderers`"
+    ):
+        markdown("a", block_renderers={"hr": omitted})
+    with pytest.raises(LookupError, match="No renderer for Markdown node type 'text': add one to `span_renderers`"):
+        markdown("a", span_renderers={"em": omitted})
 
 
 def test_markdown_document_passes_on_its_renderers_and_parser() -> None:
@@ -879,22 +976,32 @@ def test_markdown_document_passes_on_its_renderers_and_parser() -> None:
     parser = markdown_parser().disable("math_inline")
 
     document = markdown_document(
-        source, block_renderers={"heading": boxed}, span_renderers={"em": shout}, parser=parser
+        source,
+        block_renderers={**BLOCK_RENDERERS, "heading": boxed},
+        span_renderers={**SPAN_RENDERERS, "em": shout},
+        parser=parser,
     )
 
     assert document.func(*document.args, **document.kwargs) == markdown(
-        source, block_renderers={"heading": boxed}, span_renderers={"em": shout}, parser=parser
+        source,
+        block_renderers={**BLOCK_RENDERERS, "heading": boxed},
+        span_renderers={**SPAN_RENDERERS, "em": shout},
+        parser=parser,
     )
     assert document.func(*document.args, **document.kwargs) not in (
-        markdown(source, span_renderers={"em": shout}, parser=parser),
-        markdown(source, block_renderers={"heading": boxed}, parser=parser),
-        markdown(source, block_renderers={"heading": boxed}, span_renderers={"em": shout}),
+        markdown(source, span_renderers={**SPAN_RENDERERS, "em": shout}, parser=parser),
+        markdown(source, block_renderers={**BLOCK_RENDERERS, "heading": boxed}, parser=parser),
+        markdown(
+            source,
+            block_renderers={**BLOCK_RENDERERS, "heading": boxed},
+            span_renderers={**SPAN_RENDERERS, "em": shout},
+        ),
     )
 
 
 def test_markdown_document_with_equal_renderers_is_equal() -> None:
-    assert markdown_document("a", block_renderers={"hr": omitted}) == markdown_document(
-        "a", block_renderers={"hr": omitted}
+    assert markdown_document("a", block_renderers={**BLOCK_RENDERERS, "hr": omitted}) == markdown_document(
+        "a", block_renderers={**BLOCK_RENDERERS, "hr": omitted}
     )
 
 
@@ -939,7 +1046,7 @@ def test_plugin_block_is_drawn_by_its_renderer() -> None:
 
     document = markdown(
         "a\n: b\n",
-        block_renderers={"dl": children, "dt": term, "dd": children},
+        block_renderers={**BLOCK_RENDERERS, "dl": children, "dt": term, "dd": children},
         parser=markdown_parser().use(deflist_plugin),
     )
 
@@ -988,7 +1095,7 @@ def test_spans_nest_as_deep_as_the_parser_nests_blocks(levels: int, kept: int) -
     parser.options["maxNesting"] = 3
     markers = "**" * levels
 
-    markdown(f"{markers}a{markers} b", span_renderers={"strong": record}, parser=parser)
+    markdown(f"{markers}a{markers} b", span_renderers={**SPAN_RENDERERS, "strong": record}, parser=parser)
 
     assert len(rendered) == kept
 
@@ -1013,6 +1120,10 @@ def test_spans_in_an_image_nest_as_deep_as_the_spans_around_it_leave_room_for() 
     parser = markdown_parser()
     parser.options["maxNesting"] = 3
 
-    markdown("**![" + "**" * 3 + "a" + "**" * 3 + "](b)**", span_renderers={"strong": record}, parser=parser)
+    markdown(
+        "**![" + "**" * 3 + "a" + "**" * 3 + "](b)**",
+        span_renderers={**SPAN_RENDERERS, "strong": record},
+        parser=parser,
+    )
 
     assert len(rendered) == 3

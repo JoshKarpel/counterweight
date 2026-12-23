@@ -11,6 +11,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from collections.abc import Iterable
 from collections.abc import Mapping
+from collections.abc import Sequence
 from dataclasses import dataclass
 from dataclasses import replace
 from typing import Literal
@@ -217,10 +218,18 @@ class MarkdownContext:
     """
     list_depth: int = 0
     """How many lists the node is inside, which picks a bullet list's bullet."""
+    marker: str = ""
+    """
+    What marks the list item or footnote the node is, or is inside: a bullet, a number (`9.`), or a footnote's `[1]`,
+    padded on the left to line up with its siblings'.
+    It depends on those siblings, so the renderer of the whole list sets it, with `dataclasses.replace`.
+    """
+    item_gap: int = 0
+    """Rows between the blocks of that list item or footnote, which is none in a tight list."""
     block_renderers: Mapping[str, BlockRenderer]
-    """The renderer for each type of block, the defaults included."""
+    """The document's renderer for each type of block."""
     span_renderers: Mapping[str, SpanRenderer]
-    """The renderer for each type of inline span, the defaults included."""
+    """The document's renderer for each type of inline span."""
 
     def with_text(self, style: CellStyle) -> MarkdownContext:
         """This context with `style` merged over its `text`, to render the nodes inside a styled one with."""
@@ -230,7 +239,7 @@ class MarkdownContext:
         """
         What `nodes`, a sequence of blocks such as a block quote's `children`, render as.
 
-        It raises `LookupError` for a block no renderer draws, which only a plugin's syntax makes.
+        It raises `LookupError` for a type of block the document has no renderer for.
         """
         return tuple(
             element
@@ -242,7 +251,7 @@ class MarkdownContext:
         """
         The chunks that `nodes`, a sequence of inline spans such as a link's `children`, render as.
 
-        It raises `LookupError` for a span no renderer draws, which only a plugin's syntax makes.
+        It raises `LookupError` for a type of span the document has no renderer for.
         """
         return tuple(
             chunk
@@ -406,19 +415,28 @@ def scroll_on_wheel_if_scrollable(event: InputEvent, receiver: Receiver) -> Inpu
 
 
 def alert(node: SyntaxTreeNode, context: MarkdownContext) -> tuple[Div]:
-    """A GitHub alert: its title, then its blocks, beside a bar colored for its kind."""
+    """
+    A GitHub alert: its title, then its blocks, beside a bar colored for its kind.
+
+    Only the alert's node says its kind, so its title is given an `alert_title` style with the kind's merged in.
+    """
     title, *body = node.children
     styles = context.styles
     kind = alert_style(styles, node.meta["kind"])
+    title_context = replace(context, styles=replace(styles, alert_title=styles.alert_title | kind))
     return (
         Div(
             style=col | styles.alert | kind,
             children=(
-                Text(content=context.inline(title), style=styles.alert_title | kind),
+                *title_context.blocks((title,)),
                 Div(style=col | gap_height(styles.block_gap), children=context.blocks(body)),
             ),
         ),
     )
+
+
+def alert_title(node: SyntaxTreeNode, context: MarkdownContext) -> tuple[Text]:
+    return (Text(content=context.inline(node), style=context.styles.alert_title),)
 
 
 def alert_style(styles: MarkdownStyles, kind: str) -> Style:
@@ -437,73 +455,67 @@ def alert_style(styles: MarkdownStyles, kind: str) -> Style:
 
 def list_block(node: SyntaxTreeNode, context: MarkdownContext) -> tuple[Div]:
     """
-    A list, with each item's markers in columns beside its blocks.
+    A list, which gives each of its items a marker and the gap between the item's blocks.
 
     A list is loose, with a blank line between its items, when any of its paragraphs are separated by one,
     which markdown-it records by not hiding its items' paragraphs.
     """
     items = node.children
     styles = context.styles
-    is_ordered = node.type == "ordered_list"
-    if is_ordered:
+    if node.type == "ordered_list":
         start = int(node.attrs.get("start", 1))
         markers = right_aligned([f"{n}." for n in range(start, start + len(items))])
     else:
         markers = [styles.bullets[context.list_depth % len(styles.bullets)]] * len(items)
 
     is_loose = any(not child.hidden for item in items for child in item.children if child.type == "paragraph")
-    gap = gap_height(styles.block_gap if is_loose else 0)
-    item_context = replace(context, list_depth=context.list_depth + 1)
-    return (
-        Div(
-            style=col | gap,
-            children=tuple(
-                marked(
-                    item_markers(marker, item.meta.get("checked"), is_ordered, styles),
-                    item_context.blocks(item.children),
-                    gap,
-                )
-                for marker, item in zip(markers, items, strict=True)
-            ),
-        ),
-    )
+    gap = styles.block_gap if is_loose else 0
+    item_context = replace(context, list_depth=context.list_depth + 1, item_gap=gap)
+    return (Div(style=col | gap_height(gap), children=marked_blocks(items, markers, item_context)),)
 
 
-def item_markers(marker: str, checked: bool | None, is_ordered: bool, styles: MarkdownStyles) -> tuple[Text, ...]:
-    """A list item's bullet or number, and its box if it's a task, which takes the place of a bullet."""
+def list_item(node: SyntaxTreeNode, context: MarkdownContext) -> tuple[Div]:
+    """A list item's blocks beside its marker, and its box if it's a task, which takes the place of a bullet."""
+    styles = context.styles
+    marker = Text(content=context.marker, style=styles.list_marker)
+    checked = node.meta.get("checked")
     if checked is None:
-        return (Text(content=marker, style=styles.list_marker),)
+        return (beside((marker,), node, context),)
 
     box = (
         Text(content=styles.checked_task, style=styles.list_marker | styles.checked_task_marker)
         if checked
         else Text(content=styles.unchecked_task, style=styles.list_marker)
     )
-    return (Text(content=marker, style=styles.list_marker), box) if is_ordered else (box,)
+    # An ordered list's item has the number it was written with as its `info`, and a bullet list's has none.
+    return (beside((marker, box) if node.info else (box,), node, context),)
 
 
 def footnotes(node: SyntaxTreeNode, context: MarkdownContext) -> tuple[Div]:
-    """
-    The footnotes' definitions, each beside the number its references show.
-
-    A footnote that doesn't end in a paragraph has its `footnote_anchor`s as blocks of their own, which are dropped,
-    as they are from the end of a paragraph by `MarkdownContext.inline`.
-    """
-    styles = context.styles
-    numbers = right_aligned([footnote_number(footnote) for footnote in node.children])
+    """The footnotes' definitions, each marked with the number its references show."""
+    markers = right_aligned([footnote_number(footnote) for footnote in node.children])
+    footnote_context = replace(context, item_gap=context.styles.block_gap)
     return (
         Div(
-            style=col | styles.footnotes,
-            children=tuple(
-                marked(
-                    (Text(content=(Chunk(content=number, style=styles.footnote_ref),)),),
-                    context.blocks(child for child in footnote.children if child.type != "footnote_anchor"),
-                    gap_height(styles.block_gap),
-                )
-                for number, footnote in zip(numbers, node.children, strict=True)
-            ),
+            style=col | context.styles.footnotes,
+            children=marked_blocks(node.children, markers, footnote_context),
         ),
     )
+
+
+def footnote(node: SyntaxTreeNode, context: MarkdownContext) -> tuple[Div]:
+    number = Text(content=(Chunk(content=context.marker, style=context.styles.footnote_ref),))
+    return (beside((number,), node, context),)
+
+
+def footnote_anchor(node: SyntaxTreeNode, context: MarkdownContext) -> tuple[()]:
+    """
+    Nothing, for a link back to a footnote's reference, which a terminal can't follow.
+
+    It's a block of its own only in a footnote that doesn't end in a paragraph,
+    and otherwise in that paragraph, where `MarkdownContext.inline` leaves it out.
+    """
+    return ()
 
 
 def footnote_number(node: SyntaxTreeNode) -> str:
@@ -516,42 +528,66 @@ def right_aligned(markers: list[str]) -> list[str]:
     return [marker.rjust(width) for marker in markers]
 
 
-def marked(markers: tuple[Text, ...], children: tuple[Component | AnyElement, ...], gap: Style) -> Div:
-    """`children` in a column beside `markers`, as a list item is beside its bullet."""
+def marked_blocks(
+    nodes: Sequence[SyntaxTreeNode], markers: Sequence[str], context: MarkdownContext
+) -> tuple[Component | AnyElement, ...]:
+    """What `nodes`, a list's items or the footnotes, render as, each given the marker beside it in `markers`."""
+    return tuple(
+        element
+        for node, marker in zip(nodes, markers, strict=True)
+        for element in replace(context, marker=marker).blocks((node,))
+    )
+
+
+def beside(markers: tuple[Text, ...], node: SyntaxTreeNode, context: MarkdownContext) -> Div:
+    """The blocks in `node`, a list item or a footnote, in a column beside `markers`."""
     return Div(
         style=row | gap_width(1),
-        children=(*markers, Div(style=col | gap | grow(1) | min_width(0), children=children)),
+        children=(
+            *markers,
+            Div(
+                style=col | gap_height(context.item_gap) | grow(1) | min_width(0),
+                children=context.blocks(node.children),
+            ),
+        ),
     )
 
 
 def table(node: SyntaxTreeNode, context: MarkdownContext) -> tuple[Div]:
-    """A table, as a grid of bordered cells whose borders collapse into each other."""
-    rows = [tr for section in node.children for tr in section.children]
-    columns = len(rows[0].children)
-    return (scrolling_box(context.styles.table, grid(rows, columns, context)),)
+    """
+    A table, as a grid of bordered cells whose borders collapse into each other, with a column for each cell of its first row.
 
-
-def grid(rows: list[SyntaxTreeNode], columns: int, context: MarkdownContext) -> Div:
-    """A table's `rows` of cells, as a grid with a column for each of their `columns`."""
+    The grid places the cells itself, so its sections and rows render as the cells in them, with no box of their own.
+    """
     styles = context.styles
-    return Div(
+    columns = len(node.children[0].children[0].children)
+    grid = Div(
         style=display_grid | grid_template_columns(*[waxy.AUTO] * columns) | border_collapse | styles.table_grid,
-        children=tuple(
-            # The border is on a Div around the Text, not on the Text itself,
-            # because a grid row is too short for a wrapped Text with both a border and padding.
-            Div(
-                style=col | styles.table_cell,
-                children=(
-                    Text(
-                        content=context.inline(cell),
-                        style=styles.table_cell_text
-                        | (styles.table_header if cell.type == "th" else None)
-                        | JUSTIFY[cell_alignment(cell)],
-                    ),
+        children=context.blocks(node.children),
+    )
+    return (scrolling_box(styles.table, grid),)
+
+
+def contents(node: SyntaxTreeNode, context: MarkdownContext) -> tuple[Component | AnyElement, ...]:
+    """The blocks in `node` with no box around them, as CSS's `display: contents` draws an element."""
+    return context.blocks(node.children)
+
+
+def table_cell(node: SyntaxTreeNode, context: MarkdownContext) -> tuple[Div]:
+    styles = context.styles
+    # The border is on a Div around the Text, not on the Text itself,
+    # because a grid row is too short for a wrapped Text with both a border and padding.
+    return (
+        Div(
+            style=col | styles.table_cell,
+            children=(
+                Text(
+                    content=context.inline(node),
+                    style=styles.table_cell_text
+                    | (styles.table_header if node.type == "th" else None)
+                    | JUSTIFY[cell_alignment(node)],
                 ),
-            )
-            for tr in rows
-            for cell in tr.children
+            ),
         ),
     )
 
@@ -635,31 +671,47 @@ BLOCK_RENDERERS: Mapping[str, Callable[[SyntaxTreeNode, MarkdownContext], tuple[
     frozendict(
         {
             "alert": alert,
+            "alert_title": alert_title,
             "blockquote": block_quote,
             "bullet_list": list_block,
             "code_block": fence,
             "fence": fence,
+            "footnote": footnote,
+            "footnote_anchor": footnote_anchor,
             "footnote_block": footnotes,
             "front_matter": front_matter,
             "heading": heading,
             "hr": thematic_break,
             "html_block": html_block,
+            "list_item": list_item,
             "math_block": math_block,
             "math_block_label": labeled_math_block,
             "ordered_list": list_block,
             "paragraph": paragraph,
             "table": table,
+            "tbody": contents,
+            "td": table_cell,
+            "th": table_cell,
+            "thead": contents,
+            "tr": contents,
         }
     )
 )
 """
 The default renderer for each type of block, by the name markdown-it gives the type.
+Merge your own over them to pass to [`markdown`][counterweight.markdown.markdown]: `{**BLOCK_RENDERERS, "fence": fence}`.
 A renderer of your own can call the one it replaces for the nodes it doesn't draw itself.
 Each of these returns a tuple, so yours can unpack what it returns beside items of its own.
 
 A `fence` is a code block between backticks, and a `code_block` one made by indenting it.
-The parts of a block (a list's items, a table's rows and cells, an alert's title, a single footnote)
-are drawn by the renderer of the whole, so they have none of their own.
+The parts of a block have renderers too, which the renderer of the whole calls through its context:
+
+- A `bullet_list` or `ordered_list` has `list_item`s, each given its `marker`.
+- A `table` has a `thead` and a `tbody` of `tr`s, whose `th`s and `td`s are the cells of one grid,
+  so a cell's renderer returns one element, to keep the cells after it in their columns.
+- An `alert` has an `alert_title`, given an `alert_title` style with the alert's kind merged in.
+- The `footnote_block` has `footnote`s, each given its `marker`.
+  A `footnote_anchor`, the link back to a footnote's reference, is drawn as nothing.
 """
 
 SPAN_RENDERERS: Mapping[str, Callable[[SyntaxTreeNode, MarkdownContext], tuple[Chunk, ...]]] = frozendict(
@@ -711,8 +763,8 @@ def markdown(
     styles: MarkdownStyles = MarkdownStyles(),
     keeps_line_breaks: bool = False,
     *,
-    block_renderers: Mapping[str, BlockRenderer] = frozendict(),
-    span_renderers: Mapping[str, SpanRenderer] = frozendict(),
+    block_renderers: Mapping[str, BlockRenderer] = BLOCK_RENDERERS,
+    span_renderers: Mapping[str, SpanRenderer] = SPAN_RENDERERS,
     parser: MarkdownIt = PARSER,
 ) -> Div:
     """
@@ -731,13 +783,15 @@ def markdown(
         keeps_line_breaks: Whether a line break inside a paragraph breaks the line where it's drawn,
             as GitHub's comments and chat apps draw what people type,
             rather than joining the lines with a space, as CommonMark does.
-        block_renderers: What draws each type of block, by the name markdown-it gives the type,
-            in place of or beside the ones in [`BLOCK_RENDERERS`][counterweight.markdown.BLOCK_RENDERERS].
-        span_renderers: What draws each type of inline span, by the name markdown-it gives the type,
-            in place of or beside the ones in [`SPAN_RENDERERS`][counterweight.markdown.SPAN_RENDERERS].
+        block_renderers: What draws each type of block, by the name markdown-it gives the type.
+            It's every one the document has, not only yours, so merge yours over the defaults:
+            `{**BLOCK_RENDERERS, "fence": fence}`.
+            Rendering a type of node it has no renderer for raises `LookupError`.
+        span_renderers: What draws each type of inline span, like `block_renderers`,
+            with its defaults in [`SPAN_RENDERERS`][counterweight.markdown.SPAN_RENDERERS].
         parser: What parses `source`: a [`markdown_parser`][counterweight.markdown.markdown_parser]
             with plugins added or rules turned off.
-            Each type of node its plugins make needs a renderer, or rendering one raises `LookupError`.
+            Each type of node its plugins make needs a renderer.
     """
     tokens = parser.parse(source)
     for token in tokens:
@@ -749,8 +803,8 @@ def markdown(
                         child.type = "hardbreak"
     context = MarkdownContext(
         styles=styles,
-        block_renderers={**BLOCK_RENDERERS, **block_renderers},
-        span_renderers={**SPAN_RENDERERS, **span_renderers},
+        block_renderers=block_renderers,
+        span_renderers=span_renderers,
     )
     return Div(
         style=col | gap_height(styles.block_gap) | styles.document,
@@ -764,8 +818,8 @@ def markdown_document(
     styles: MarkdownStyles = MarkdownStyles(),
     keeps_line_breaks: bool = False,
     *,
-    block_renderers: Mapping[str, BlockRenderer] = frozendict(),
-    span_renderers: Mapping[str, SpanRenderer] = frozendict(),
+    block_renderers: Mapping[str, BlockRenderer] = BLOCK_RENDERERS,
+    span_renderers: Mapping[str, SpanRenderer] = SPAN_RENDERERS,
     parser: MarkdownIt = PARSER,
 ) -> Div:
     """

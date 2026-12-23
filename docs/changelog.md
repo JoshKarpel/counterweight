@@ -6,9 +6,10 @@
 
 - [#480](https://github.com/JoshKarpel/counterweight/pull/480)
   `markdown` and `markdown_document` take `block_renderers` and `span_renderers`,
-  functions that draw a type of Markdown node in place of the default, such as a code block that folds.
-  They're given a `MarkdownContext`, which renders the nodes inside theirs,
-  and `BLOCK_RENDERERS` and `SPAN_RENDERERS` hold the defaults for them to call
+  mappings from each type of Markdown node to the function that draws it, such as a code block that folds.
+  Each is given a `MarkdownContext`, which renders the nodes inside its own,
+  and `BLOCK_RENDERERS` and `SPAN_RENDERERS` hold the defaults to merge yours over, and for yours to call.
+  The parts of a block, such as a list's items and a table's cells, have renderers too
   (see [Renderers](rich-text/markdown.md#renderers)).
 
 - [#480](https://github.com/JoshKarpel/counterweight/pull/480)

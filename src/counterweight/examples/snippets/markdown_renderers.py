@@ -1,7 +1,8 @@
 """
 Rich text: Markdown renderers
 
-Markdown whose code blocks fold, whose links show where they go, and which has definition lists, all drawn by the app.
+Markdown whose code blocks fold, whose links show where they go, whose finished tasks are crossed out,
+and which has definition lists, all drawn by the app.
 """
 
 import asyncio
@@ -26,6 +27,7 @@ from counterweight.markdown import SPAN_RENDERERS
 from counterweight.markdown import MarkdownContext
 from counterweight.markdown import markdown_document
 from counterweight.markdown import markdown_parser
+from counterweight.styles import CellStyle
 from counterweight.styles.utilities import *
 
 # --8<-- [start:example]
@@ -79,14 +81,48 @@ def root() -> Div:
         children=(
             markdown_document(
                 ROUTE,
-                block_renderers={"fence": folding_fence},
-                span_renderers={"link": link_with_host},
+                block_renderers={**BLOCK_RENDERERS, "fence": folding_fence},
+                span_renderers={**SPAN_RENDERERS, "link": link_with_host},
             ),
         ),
     )
 
 
 # --8<-- [end:example]
+
+# --8<-- [start:parts]
+
+CLIMB = """\
+- [x] Fix ropes to camp 2
+- [ ] Carry oxygen to camp 4
+
+| Camp | Meters |
+|------|-------:|
+| 2    |   6700 |
+| 4    |   7750 |
+"""
+
+
+def task(node: SyntaxTreeNode, context: MarkdownContext) -> tuple[Component | AnyElement, ...]:
+    is_done = node.meta.get("checked", False)
+    return BLOCK_RENDERERS["list_item"](node, context.with_text(CellStyle(strikethrough=is_done)))
+
+
+def cell(node: SyntaxTreeNode, context: MarkdownContext) -> tuple[Component | AnyElement, ...]:
+    text = "".join(chunk.content for chunk in context.inline(node))
+    is_high = text.isdigit() and int(text) > 7500
+    return BLOCK_RENDERERS["td"](node, context.with_text(text_color("red", 400).text_style) if is_high else context)
+
+
+@component
+def plan() -> Div:
+    return Div(
+        style=col | pad_x(1),
+        children=(markdown_document(CLIMB, block_renderers={**BLOCK_RENDERERS, "list_item": task, "td": cell}),),
+    )
+
+
+# --8<-- [end:parts]
 
 # --8<-- [start:syntax]
 
@@ -120,7 +156,7 @@ def definitions() -> Div:
         children=(
             markdown_document(
                 GLOSSARY,
-                block_renderers={"dl": definition_list, "dt": term, "dd": definition},
+                block_renderers={**BLOCK_RENDERERS, "dl": definition_list, "dt": term, "dd": definition},
                 parser=PARSER,
             ),
         ),
@@ -130,7 +166,7 @@ def definitions() -> Div:
 # --8<-- [end:syntax]
 
 
-ROOTS = (root, definitions)
+ROOTS = (root, plan, definitions)
 
 # --8<-- [start:scenes]
 
@@ -149,6 +185,7 @@ STILLS = [
         (50, 5),
         steps=[MouseDown(absolute=TITLE, button=1), MouseUp(absolute=TITLE, button=1)],
     ),
+    Still("markdown-parts", plan(), (50, 10)),
     Still("markdown-syntax", definitions(), (50, 6)),
 ]
 

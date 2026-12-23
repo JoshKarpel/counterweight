@@ -191,9 +191,9 @@ Each is equivalent for the reason given; recheck the reason, not just the shape,
 - **Lexer names in another case, and `"XXtextXX"`** (`"YAML"` in `front_matter`, `"TEXT"` and `"XXtextXX"` in `fence`):
   Pygments looks lexers up by lowercased alias, and an unknown name raises `ClassNotFound`,
   which `fence` answers with the same `"text"` block.
-- **`fill(2)` on display math beside its label, and `grow(2)` on `marked`'s column (a list item's or a footnote's)**: each is the only
+- **`fill(2)` on display math beside its label, and `grow(2)` on `beside`'s column (a list item's or a footnote's)**: each is the only
   growing child of its row, so it takes all the free space whatever its factor.
-- **`zip(..., strict=True)` dropped, `False` or `None`, in `list_block` and `footnotes`**:
+- **`zip(..., strict=True)` dropped, `False` or `None`, in `marked_blocks`**:
   list markers and footnote numbers are built one per item and one per footnote.
 
 ### Layout
