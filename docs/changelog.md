@@ -2,6 +2,25 @@
 
 ## Next
 
+### Added
+
+- [#475](https://github.com/JoshKarpel/counterweight/pull/475)
+  Added `app(resizes=...)`, an async iterable of `TerminalResized` events the app takes its resizes from,
+  rather than handling `SIGWINCH`, for an app on a terminal that isn't its process's own,
+  such as one of several sharing a process that serves each connection its own
+  (see [Sharing a process with other apps](app.md#sharing-a-process-with-other-apps)).
+
+- [#475](https://github.com/JoshKarpel/counterweight/pull/475)
+  Added `app(quit_on_interrupt=False)`, which leaves the process's `SIGINT` handler alone.
+  With `resizes` too, the app installs no signal handlers of its own.
+
+### Changed
+
+- [#475](https://github.com/JoshKarpel/counterweight/pull/475)
+  Cancelling the task running `app` stops it as `Quit` does, before the `CancelledError` propagates:
+  what its effects print as they stop is printed, an inline app leaves its last frame in the terminal,
+  and a recording ends with an exit of 0 (see [Stopping it](app.md#stopping-it)).
+
 ### Fixed
 
 - [#481](https://github.com/JoshKarpel/counterweight/pull/481)
@@ -11,6 +30,18 @@
   and one run after the streams from import time were closed no longer raises `ValueError`,
   as every app left with the defaults did in the second of two `pytest` runs in one process,
   which is how `mutmut` runs a suite.
+
+- [#475](https://github.com/JoshKarpel/counterweight/pull/475)
+  An app whose terminal hangs up stops as `Quit` does, and `app` returns,
+  rather than running on with no input, and raising `OSError` once something stopped it.
+
+- [#475](https://github.com/JoshKarpel/counterweight/pull/475)
+  An app that stops or suspends puts back the `SIGWINCH` handler it replaced, rather than the default one,
+  and an error handing back one part of the terminal no longer keeps the rest from being handed back.
+
+- [#475](https://github.com/JoshKarpel/counterweight/pull/475)
+  An app keeps the size a `TerminalResized` gave it when it resumes from a suspension,
+  rather than going back to `app`'s `dimensions` or the terminal's size.
 
 ## `0.2.1`
 
