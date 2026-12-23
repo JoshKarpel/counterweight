@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import io
 import os
+import sys
 import termios
 from asyncio import CancelledError
 from asyncio import Event
@@ -362,6 +363,24 @@ async def test_app_reads_keys_from_the_terminal(terminal: Terminal) -> None:
     await wait_for(app(root(), output_stream=Output(), input_stream=terminal.stream, dimensions=(3, 1)), TIMEOUT)
 
     assert pressed == [KeyPressed(key="a"), KeyPressed(key="q")]
+
+
+async def test_app_draws_on_and_reads_the_standard_streams_in_place_when_it_starts(
+    terminal: Terminal, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    output = Output()
+    monkeypatch.setattr(sys, "stdout", output)
+    monkeypatch.setattr(sys, "stdin", terminal.stream)
+
+    @component
+    def root() -> Text:
+        return Text(content="hi", style=text_black, on_input=quit_on_q)
+
+    os.write(terminal.keyboard, b"q")
+
+    await wait_for(app(root(), dimensions=(3, 1)), TIMEOUT)
+
+    assert output.getvalue() == TAKE_OVER + HI + HAND_BACK
 
 
 async def typed_into_text_input(terminal: Terminal, typed: bytes) -> str:
