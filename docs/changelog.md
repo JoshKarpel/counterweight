@@ -8,8 +8,8 @@
   when the app starts, rather than the ones in place when `counterweight` was imported.
   An app run inside `contextlib.redirect_stdout` writes to the stream it's redirected to,
   and one run after the streams from import time were closed no longer raises `ValueError`,
-  as every app left with the defaults
-  did in the second of two `pytest` runs in one process, which is how `mutmut` runs a suite.
+  as every app left with the defaults did in the second of two `pytest` runs in one process,
+  which is how `mutmut` runs a suite.
 
 ## `0.2.1`
 
