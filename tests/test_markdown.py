@@ -1,4 +1,5 @@
 import io
+from collections.abc import Callable
 from collections.abc import Iterator
 from collections.abc import Sequence
 from textwrap import dedent
@@ -825,12 +826,45 @@ def test_context_counts_the_lists_around_a_block() -> None:
     assert depths == [0, 1, 2]
 
 
-def test_renderer_that_returns_nothing_leaves_the_node_out() -> None:
-    document = markdown("a *b* c\n\n---\n", block_renderers={"hr": omitted}, span_renderers={"em": omitted})
+def nothing(node: SyntaxTreeNode, context: MarkdownContext) -> None:
+    return None
+
+
+@pytest.mark.parametrize("leave_out", [omitted, nothing])
+def test_renderer_that_returns_nothing_leaves_the_node_out(
+    leave_out: Callable[[SyntaxTreeNode, MarkdownContext], tuple[()] | None],
+) -> None:
+    document = markdown("a *b* c\n\n---\n", block_renderers={"hr": leave_out}, span_renderers={"em": leave_out})
 
     (paragraph,) = document.children
     assert isinstance(paragraph, Text)
     assert paragraph.content == (Chunk(content="a "), Chunk(content=" c"))
+
+
+def test_block_renderer_can_return_one_element() -> None:
+    def level(node: SyntaxTreeNode, context: MarkdownContext) -> Text:
+        return Text(content=node.tag)
+
+    document = markdown("# a\n\n## b\n", block_renderers={"heading": level})
+
+    assert document.children == (Text(content="h1"), Text(content="h2"))
+
+
+def test_block_renderer_can_return_one_component() -> None:
+    def titled(node: SyntaxTreeNode, context: MarkdownContext) -> Component:
+        return badge(node.info)
+
+    assert markdown("```one\n```", block_renderers={"fence": titled}).children == (badge("one"),)
+
+
+def test_span_renderer_can_return_one_chunk() -> None:
+    def quoted(node: SyntaxTreeNode, context: MarkdownContext) -> Chunk:
+        return Chunk(content=f"'{node.content}'")
+
+    (paragraph,) = markdown("a `b`", span_renderers={"code_inline": quoted}).children
+
+    assert isinstance(paragraph, Text)
+    assert paragraph.content == (Chunk(content="a "), Chunk(content="'b'"))
 
 
 def test_block_renderer_can_return_components() -> None:

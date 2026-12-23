@@ -143,8 +143,9 @@ Here code blocks fold when their titles are clicked, and links show the host the
 
 A renderer is called with the node, a markdown-it
 [`SyntaxTreeNode`](https://markdown-it-py.readthedocs.io/en/latest/api/markdown_it.tree.html), and a `MarkdownContext`.
-A block's returns a tuple of components and elements, and a span's a tuple of `Chunk`s,
-since the text of a paragraph is one [`Text`](../elements/text.md); either returns `()` to leave the node out.
+A block's returns a component or an element, and a span's a `Chunk`,
+since the text of a paragraph is one [`Text`](../elements/text.md).
+Either can return a tuple of several, as `link_with_host` does, or `None` to leave the node out.
 
 - The node has what the source said: `content` for a code block's code, `info` for its info string,
   `attrs["href"]` for a link's destination, `tag` for a heading's level, and `children` for the nodes inside it.

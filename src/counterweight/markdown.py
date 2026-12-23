@@ -235,7 +235,7 @@ class MarkdownContext:
         return tuple(
             element
             for node in nodes
-            for element in renderer_for(node, self.block_renderers, "block_renderers")(node, self)
+            for element in as_tuple(renderer_for(node, self.block_renderers, "block_renderers")(node, self))
         )
 
     def spans(self, nodes: Iterable[SyntaxTreeNode]) -> tuple[Chunk, ...]:
@@ -245,7 +245,9 @@ class MarkdownContext:
         It raises `LookupError` for a span no renderer draws, which only a plugin's syntax makes.
         """
         return tuple(
-            chunk for node in nodes for chunk in renderer_for(node, self.span_renderers, "span_renderers")(node, self)
+            chunk
+            for node in nodes
+            for chunk in as_tuple(renderer_for(node, self.span_renderers, "span_renderers")(node, self))
         )
 
     def inline(self, node: SyntaxTreeNode) -> tuple[Chunk, ...]:
@@ -259,19 +261,32 @@ class MarkdownContext:
         return tuple(chunk for child in node.children for chunk in self.spans(child.children))
 
 
-type BlockRenderer = Callable[[SyntaxTreeNode, MarkdownContext], tuple[Component | AnyElement, ...]]
+type BlockRenderer = Callable[
+    [SyntaxTreeNode, MarkdownContext],
+    Component | AnyElement | tuple[Component | AnyElement, ...] | None,
+]
 """
 Draws one type of Markdown block: a function of the block's
 [`SyntaxTreeNode`](https://markdown-it-py.readthedocs.io/en/latest/api/markdown_it.tree.html)
 and its [`MarkdownContext`][counterweight.markdown.MarkdownContext]
-that returns the components and elements to put in its place, or `()` to leave it out.
+that returns the component or element to put in its place, a tuple of several, or `None` to leave it out.
 """
 
-type SpanRenderer = Callable[[SyntaxTreeNode, MarkdownContext], tuple[Chunk, ...]]
+type SpanRenderer = Callable[[SyntaxTreeNode, MarkdownContext], Chunk | tuple[Chunk, ...] | None]
 """
 Draws one type of inline Markdown span, like a [`BlockRenderer`][counterweight.markdown.BlockRenderer],
-but returns the [`Chunk`][counterweight.elements.Chunk]s to put in its place in the text around it.
+but returns the [`Chunk`][counterweight.elements.Chunk] to put in its place in the text around it,
+a tuple of several, or `None` to leave it out.
 """
+
+
+def as_tuple[T: Component | AnyElement | Chunk](rendered: T | tuple[T, ...] | None) -> tuple[T, ...]:
+    """What a renderer returned as the items it stands for, so a renderer of one item needn't wrap it."""
+    if rendered is None:
+        return ()
+    if isinstance(rendered, tuple):
+        return rendered
+    return (rendered,)
 
 
 def renderer_for[R](node: SyntaxTreeNode, renderers: Mapping[str, R], parameter: str) -> R:
@@ -616,35 +631,38 @@ def is_in_image(node: SyntaxTreeNode) -> bool:
     return node.parent is not None and (node.parent.type == "image" or is_in_image(node.parent))
 
 
-BLOCK_RENDERERS: Mapping[str, BlockRenderer] = frozendict(
-    {
-        "alert": alert,
-        "blockquote": block_quote,
-        "bullet_list": list_block,
-        "code_block": fence,
-        "fence": fence,
-        "footnote_block": footnotes,
-        "front_matter": front_matter,
-        "heading": heading,
-        "hr": thematic_break,
-        "html_block": html_block,
-        "math_block": math_block,
-        "math_block_label": labeled_math_block,
-        "ordered_list": list_block,
-        "paragraph": paragraph,
-        "table": table,
-    }
+BLOCK_RENDERERS: Mapping[str, Callable[[SyntaxTreeNode, MarkdownContext], tuple[Component | AnyElement, ...]]] = (
+    frozendict(
+        {
+            "alert": alert,
+            "blockquote": block_quote,
+            "bullet_list": list_block,
+            "code_block": fence,
+            "fence": fence,
+            "footnote_block": footnotes,
+            "front_matter": front_matter,
+            "heading": heading,
+            "hr": thematic_break,
+            "html_block": html_block,
+            "math_block": math_block,
+            "math_block_label": labeled_math_block,
+            "ordered_list": list_block,
+            "paragraph": paragraph,
+            "table": table,
+        }
+    )
 )
 """
 The default renderer for each type of block, by the name markdown-it gives the type.
 A renderer of your own can call the one it replaces for the nodes it doesn't draw itself.
+Each of these returns a tuple, so yours can unpack what it returns beside items of its own.
 
 A `fence` is a code block between backticks, and a `code_block` one made by indenting it.
 The parts of a block (a list's items, a table's rows and cells, an alert's title, a single footnote)
 are drawn by the renderer of the whole, so they have none of their own.
 """
 
-SPAN_RENDERERS: Mapping[str, SpanRenderer] = frozendict(
+SPAN_RENDERERS: Mapping[str, Callable[[SyntaxTreeNode, MarkdownContext], tuple[Chunk, ...]]] = frozendict(
     {
         "code_inline": code_inline,
         "em": emphasis,

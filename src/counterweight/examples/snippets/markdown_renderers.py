@@ -60,8 +60,8 @@ def folding(title: str, content: tuple[Component | AnyElement, ...]) -> Div:
     )
 
 
-def folding_fence(node: SyntaxTreeNode, context: MarkdownContext) -> tuple[Component]:
-    return (folding(node.info or "text", BLOCK_RENDERERS["fence"](node, context)),)
+def folding_fence(node: SyntaxTreeNode, context: MarkdownContext) -> Component:
+    return folding(node.info or "text", BLOCK_RENDERERS["fence"](node, context))
 
 
 def link_with_host(node: SyntaxTreeNode, context: MarkdownContext) -> tuple[Chunk, ...]:
@@ -101,16 +101,16 @@ Bergschrund
 PARSER = markdown_parser().use(deflist_plugin)
 
 
-def definition_list(node: SyntaxTreeNode, context: MarkdownContext) -> tuple[Div]:
-    return (Div(style=col, children=context.blocks(node.children)),)
+def definition_list(node: SyntaxTreeNode, context: MarkdownContext) -> Div:
+    return Div(style=col, children=context.blocks(node.children))
 
 
-def term(node: SyntaxTreeNode, context: MarkdownContext) -> tuple[Text]:
-    return (Text(content=context.inline(node), style=text_bold | text_color("teal", 300)),)
+def term(node: SyntaxTreeNode, context: MarkdownContext) -> Text:
+    return Text(content=context.inline(node), style=text_bold | text_color("teal", 300))
 
 
-def definition(node: SyntaxTreeNode, context: MarkdownContext) -> tuple[Div]:
-    return (Div(style=col | pad_left(2), children=context.blocks(node.children)),)
+def definition(node: SyntaxTreeNode, context: MarkdownContext) -> Div:
+    return Div(style=col | pad_left(2), children=context.blocks(node.children))
 
 
 @component
