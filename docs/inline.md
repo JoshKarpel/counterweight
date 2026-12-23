@@ -90,7 +90,8 @@ beside the render the same events caused,
 so a handler that prints an item and drops it from the region's state does both in one frame,
 with no frame showing it twice or not at all.
 
-`app` takes the two streams as `stdout` and `stderr`, which default to `sys.stdout` and `sys.stderr`.
+`app` takes the two streams as `stdout` and `stderr`,
+which default to whatever `sys.stdout` and `sys.stderr` are when the app starts.
 A stream that's the app's terminal, as both are when a program runs at a prompt with nothing redirected,
 shows what's printed above the region.
 Any other stream is written to as it is: with its styles if it's a terminal of its own,

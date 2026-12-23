@@ -1,6 +1,6 @@
 ---
 name: cw-mutate
-description: Mutation testing workflow for the counterweight project with mutmut. Use when running `just mutate`, triaging or killing surviving mutants, judging whether a counterweight mutant is equivalent, or checking how well the tests pin the shadow tree, hooks, and equivalence logic. Holds the project's known equivalent mutants and its mutmut traps; load it alongside the general `mutation-testing-python` skill.
+description: Mutation testing workflow for the counterweight project with mutmut. Use before finishing any change to logic in `src/counterweight`, whose mutants have to be killed, and when running `just mutate`, triaging or killing surviving mutants, judging whether a counterweight mutant is equivalent, or checking how well the tests pin the shadow tree, hooks, and equivalence logic. Holds the project's known equivalent mutants and its mutmut traps; load it alongside the general `mutation-testing-python` skill.
 ---
 
 # Counterweight Mutation Testing
