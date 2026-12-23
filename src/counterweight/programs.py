@@ -18,12 +18,18 @@ from __future__ import annotations
 import os
 import shlex
 import signal
+from asyncio import CancelledError
 from asyncio import create_subprocess_exec
+from asyncio import timeout
+from asyncio.subprocess import Process
+from collections.abc import Callable
 from collections.abc import Iterator
 from collections.abc import Mapping
 from collections.abc import Sequence
 from contextlib import contextmanager
+from contextlib import suppress
 from dataclasses import dataclass
+from datetime import timedelta
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from types import FrameType
@@ -101,15 +107,58 @@ def swallow_signal(signum: int, frame: FrameType | None) -> None:
     """
 
 
+@dataclass(slots=True)
+class SwallowedSignal:
+    """A signal being swallowed: the handler to restore, and how many blocks are swallowing it."""
+
+    previous: Callable[[int, FrameType | None], object] | int | None
+    users: int = 0
+
+
+# The signals being swallowed in this process, by number. Handlers are process-wide,
+# so this is where the blocks of apps sharing a process, which can end in any order, find each other.
+SWALLOWED_SIGNALS: dict[int, SwallowedSignal] = {}
+
+
 @contextmanager
 def swallowed_signals(signal_numbers: Sequence[int]) -> Iterator[None]:
-    """Swallows `signal_numbers` while the block runs, then restores their handlers."""
-    previous = {number: signal.signal(number, swallow_signal) for number in signal_numbers}
+    """Swallows `signal_numbers` while the block runs, and restores their handlers once no block is swallowing them."""
+    for number in signal_numbers:
+        if number not in SWALLOWED_SIGNALS:
+            SWALLOWED_SIGNALS[number] = SwallowedSignal(previous=signal.signal(number, swallow_signal))
+        SWALLOWED_SIGNALS[number].users += 1
     try:
         yield
     finally:
-        for number, handler in previous.items():
-            signal.signal(number, handler)
+        for number in signal_numbers:
+            swallowed = SWALLOWED_SIGNALS[number]
+            swallowed.users -= 1
+            if swallowed.users == 0:
+                del SWALLOWED_SIGNALS[number]
+                signal.signal(number, swallowed.previous)
+
+
+HANGUP_GRACE = timedelta(seconds=1)
+"""How long a program whose app is cancelled has to exit after it's hung up, before it's killed."""
+
+
+async def hang_up(process: Process) -> None:
+    """
+    Hangs `process` up, as closing its terminal does, and kills it if it's still running `HANGUP_GRACE` later,
+    or at once if the caller is cancelled again, so it doesn't outlive the app that ran it.
+    Signals only the program, since it shares its process group with the app.
+    """
+    # It may have exited just before the caller was cancelled, or before the grace ran out.
+    with suppress(ProcessLookupError):
+        process.send_signal(signal.SIGHUP)
+    try:
+        with suppress(TimeoutError):
+            async with timeout(HANGUP_GRACE.total_seconds()):
+                await process.wait()
+    finally:
+        with suppress(ProcessLookupError):
+            process.kill()
+    await process.wait()
 
 
 async def run_program(
@@ -131,6 +180,9 @@ async def run_program(
     so they don't quit the app, while the program handles them as it would in a shell.
     Ctrl+Z stops both, as it stops any program in a terminal with whatever started it,
     until the shell resumes them with `fg`.
+
+    If the task running it is cancelled, as cancelling the app does, the program is hung up with `SIGHUP`,
+    and killed if it's still running a second later.
 
     Parameters:
         env: Variables to set in the program's environment, over the app's.
@@ -154,7 +206,11 @@ async def run_program(
             )
         except OSError as e:
             return FailedToStart(reason=e.strerror or repr(e))
-        return Exited(status=await process.wait())
+        try:
+            return Exited(status=await process.wait())
+        except CancelledError:
+            await hang_up(process)
+            raise
 
 
 def preferred_editor(environ: Mapping[str, str]) -> tuple[str, ...]:

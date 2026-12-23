@@ -8,6 +8,7 @@ from __future__ import annotations
 import io
 import sys
 from collections.abc import Callable
+from contextlib import ExitStack
 from dataclasses import dataclass
 from threading import Lock
 from typing import TextIO
@@ -110,10 +111,18 @@ def stop_capturing(capture: Capture) -> None:
     """
     Puts back the streams `capture` replaced, and writes them the text written after the last newline,
     which no line has sent, since nothing will end it now.
+    Both are released even if writing to one fails, such as a terminal that hung up, which raises once they are.
     """
     sys.stdout = capture.stdout.original
     sys.stderr = capture.stderr.original
-    for captured in (capture.stdout, capture.stderr):
-        if partial := captured.release():
-            captured.original.write(partial)
-            captured.original.flush()
+    with ExitStack() as releases:
+        # Run in reverse, so standard output's text is written first.
+        releases.callback(release_to_original, capture.stderr)
+        releases.callback(release_to_original, capture.stdout)
+
+
+def release_to_original(captured: CapturedLines) -> None:
+    """Releases `captured`, and writes the stream it replaced the text no line has sent."""
+    if partial := captured.release():
+        captured.original.write(partial)
+        captured.original.flush()

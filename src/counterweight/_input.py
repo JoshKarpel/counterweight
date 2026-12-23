@@ -109,7 +109,8 @@ def is_hang_up(error: OSError | termios.error) -> bool:
     as each of those fails with `EIO` once its other side has closed, except a read on some platforms and sides,
     which reads nothing.
     """
-    return error.args[0] == errno.EIO
+    # An error raised with no arguments, as a stream that isn't a file can raise, has no error number.
+    return error.args[:1] == (errno.EIO,)
 
 
 def put_parsed_keys(reader: KeyReader, read: bytes, is_final: bool) -> None:

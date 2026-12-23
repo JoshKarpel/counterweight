@@ -968,6 +968,79 @@ async def test_an_app_whose_terminal_hangs_up_returns_though_it_cannot_write_out
     )
 
 
+# The unfinished line stays in the hung-up terminal's buffer, which the captured stream's flush fails on as it's collected.
+@pytest.mark.filterwarnings("ignore::pytest.PytestUnraisableExceptionWarning")
+async def test_a_hangup_that_keeps_an_unfinished_line_from_stdout_still_releases_stderr(
+    hanging_up: HangingUp, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    stderr = io.StringIO()
+    monkeypatch.setattr(sys, "stdout", hanging_up.stream)
+    monkeypatch.setattr(sys, "stderr", stderr)
+    captured: list[TextIO] = []
+
+    def print_unfinished_then_hang_up() -> None:
+        captured.append(sys.stderr)
+        print("unfinished", end="")
+        print("while running", end="", file=sys.stderr)
+        hanging_up.hang_up()
+
+    await wait_for(
+        app(
+            breaks_output(print_unfinished_then_hang_up, then_draws=False),
+            output_stream=hanging_up.stream,
+            input_stream=hanging_up.stream,
+            dimensions=(3, 1),
+        ),
+        TIMEOUT,
+    )
+    captured[0].write(", after it stopped")
+
+    assert stderr.getvalue() == "while running, after it stopped"
+
+
+async def test_an_app_that_prints_to_another_terminal_that_hung_up_stops(
+    terminal: Terminal, hanging_up: HangingUp
+) -> None:
+    def hang_up_then_print() -> None:
+        hanging_up.hang_up()
+        print("printed")
+
+    await wait_for(
+        app(
+            breaks_output(hang_up_then_print, then_draws=False),
+            output_stream=Output(),
+            input_stream=terminal.stream,
+            dimensions=(3, 1),
+            stdout=hanging_up.stream,
+        ),
+        TIMEOUT,
+    )
+
+
+class FailsOnce(io.StringIO):
+    """An output stream that fails the first time `text` is written to it, with an error that has no error number."""
+
+    def __init__(self, text: str) -> None:
+        super().__init__()
+        self.text = text
+        self.has_failed = False
+
+    def write(self, text: str) -> int:
+        if text == self.text and not self.has_failed:
+            self.has_failed = True
+            raise BrokenPipeError
+        return super().write(text)
+
+
+async def test_an_app_that_fails_partway_through_taking_its_output_hands_it_back(terminal: Terminal) -> None:
+    output = FailsOnce(BRACKETED_PASTE_ON)
+
+    with pytest.raises(BrokenPipeError):
+        await wait_for(app(hi(), output_stream=output, input_stream=terminal.stream, dimensions=(3, 1)), TIMEOUT)
+
+    assert output.getvalue() == TAKE_OVER.removesuffix(BRACKETED_PASTE_ON) + HAND_BACK
+
+
 async def test_an_app_that_fails_to_take_its_terminal_raises_the_error_and_takes_nothing(
     replaced_interrupts: list[int],
 ) -> None:

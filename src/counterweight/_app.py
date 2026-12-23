@@ -761,20 +761,23 @@ async def render_loop(
             logger.info("Terminal hung up")
         should_quit = True
 
-    def on_terminal[*Ts](operation: Callable[[*Ts], object], *args: *Ts) -> None:
+    def hanging_up[*Ts](operation: Callable[[*Ts], object], *args: *Ts) -> None:
         """
-        Runs `operation` on the terminal, unless the app is headless, and hangs up on a hangup it finds, rather than raising it.
+        Runs `operation`, which uses a terminal, and hangs up on a hangup it finds, rather than raising it.
         Every operation is tried even after one finds a hangup,
-        since the app's input and output can be different terminals, only one of which hung up.
+        since the app's input, output and print streams can be different terminals, only one of which hung up.
         """
-        if headless:
-            return
         try:
             operation(*args)
         except (OSError, termios.error) as error:
             if not is_hang_up(error):
                 raise
             hang_up()
+
+    def on_terminal[*Ts](operation: Callable[[*Ts], object], *args: *Ts) -> None:
+        """Runs `operation` on the app's terminal as `hanging_up` does, unless the app is headless."""
+        if not headless:
+            hanging_up(operation, *args)
 
     def write(instructions: str) -> None:
         """Writes `instructions` to the terminal, unless the app is headless, and records them."""
@@ -879,8 +882,9 @@ async def render_loop(
                     taken.callback(stop_handling_interrupt_signal, start_handling_interrupt_signal(quit_from_signal))
                 if resizes is None:
                     taken.callback(stop_handling_resize_signal, start_handling_resize_signal(put_event))
-                start_output(stream=output_stream, viewport=viewport)
+                # Before taking the output, which takes several writes, so one that fails hands back what others took.
                 taken.callback(on_terminal, stop_output, output_stream, viewport)
+                start_output(stream=output_stream, viewport=viewport)
                 # Last, so it stops first, and can't take input meant for whatever runs on the terminal next.
                 taken.callback(
                     stop_reading_keys, start_reading_keys(stream=input_stream, put_event=event_queue.put_nowait)
@@ -928,9 +932,8 @@ async def render_loop(
                 case "screen":
                     held_prints.extend(prints)
                 case "terminal":
-                    width = os.get_terminal_size(stream.fileno()).columns
-                    stream.write(printed_rows(rendered(prints, width), "\n"))
-                    stream.flush()
+                    width, _ = terminal_dimensions(stream)
+                    hanging_up(write_flushed, stream, printed_rows(rendered(prints, width), "\n"))
                 case "text":
                     stream.write(plain_rows(rendered(prints, None)))
                     stream.flush()
@@ -1211,17 +1214,24 @@ async def render_loop(
 
                 # A handler above that set state queued a `StateSet`, which the render below shows,
                 # so it's taken now rather than after the render, which would render again to show nothing new.
+                # So is a resize that arrived while a handler above ran, such as a suspension's from `resizes`,
+                # since a frame drawn at a size the terminal no longer has wraps, which leaves an inline app's rows behind.
                 carried: deque[AnyEvent] = deque()
                 while True:
                     try:
                         queued = event_queue.get_nowait()
                     except QueueEmpty:
                         break
-                    if isinstance(queued, StateSet):
-                        should_render = True
-                        dirty.add(queued.key)
-                    else:
-                        carried.append(queued)
+                    match queued:
+                        case StateSet(key=key):
+                            should_render = True
+                            dirty.add(key)
+                        case TerminalResized():
+                            should_render = True
+                            root_component, current_paint, w, h = handle_screen_size_change(queued)
+                            rerun_everything()
+                        case _:
+                            carried.append(queued)
 
                 instant = read_clock()
                 if should_render or until_due(shadow, instant) == timedelta():

@@ -33,6 +33,7 @@ An app stops when something returns `Quit`, which makes `app` return,
 or when the task running it is cancelled.
 Cancelling it stops it as quitting does:
 its effects are cancelled, what they print as they stop is printed,
+a program it's suspended to run is hung up,
 an inline app leaves its last frame in the terminal, and a recording ends with an exit of 0.
 Then `app` raises the [`CancelledError`][asyncio.CancelledError], as asyncio expects,
 so an `asyncio.timeout` or a task group around it can tell it was cancelled.
@@ -68,6 +69,9 @@ such as a server that gives each connection an app, passes each app:
   or no size, for the app to read it again from the terminal `output_stream` writes to,
   as an event for a terminal that reports zero columns or rows should.
 - **`capture_output=False`**, so one app's stray `print` doesn't land on another's terminal.
+- **`stdout` and `stderr`**, each the stream it passes as `output_stream`,
+  so what the app prints with [`Print`][counterweight.controls.Print] goes to the app's own terminal,
+  not to the server's standard output or standard error.
 - **`unclaimed_keys` without [`Suspend.to_shell`][counterweight.controls.Suspend.to_shell] for Ctrl+Z**,
   which stops the whole process group, as a shell's job control does, so one connection's Ctrl+Z would stop the server.
 
@@ -101,7 +105,7 @@ The rest of `app`'s parameters each belong to a part of the framework, with its 
 | See other libraries' debug logs in the devlog | `log_levels` | [The devlog](performance.md#the-devlog) |
 | Match a font that isn't twice as tall as it is wide | `cell_aspect_ratio` | [Gradients](styles/gradients.md#what-cells-change) |
 | Draw on a terminal other than standard input and output | `input_stream`, `output_stream` | [Running programs](terminals/programs.md) |
-| Share a process with other apps | `resizes`, `quit_on_interrupt`, `capture_output`, `unclaimed_keys` | [Sharing a process](#sharing-a-process-with-other-apps) |
+| Share a process with other apps | `resizes`, `quit_on_interrupt`, `capture_output`, `stdout`, `stderr`, `unclaimed_keys` | [Sharing a process](#sharing-a-process-with-other-apps) |
 | Print to streams other than standard output and standard error | `stdout`, `stderr` | [Printing](inline.md#printing) |
 | Leave `sys.stdout` and `sys.stderr` alone | `capture_output` | [Stray prints](inline.md#stray-prints) |
 

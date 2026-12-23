@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import fcntl
 import io
 import json
@@ -10,6 +11,7 @@ import pty
 import struct
 import termios
 from asyncio import wait_for
+from collections.abc import AsyncIterator
 from collections.abc import Sequence
 from contextlib import suppress
 from datetime import timedelta
@@ -328,6 +330,38 @@ async def test_an_inline_app_that_stops_after_a_suspension_leaves_the_prompt_bel
         "$ next",
         "",
     ]
+
+
+async def test_an_inline_app_resized_while_suspended_first_draws_at_its_new_size(terminal: Terminal) -> None:
+    sent: asyncio.Queue[TerminalResized] = asyncio.Queue()
+    received = asyncio.Event()
+    output = io.StringIO()
+    before_resuming: list[str] = []
+
+    async def resizes() -> AsyncIterator[TerminalResized]:
+        yield await sent.get()
+        received.set()
+
+    async def resize(streams: TerminalStreams) -> None:
+        sent.put_nowait(TerminalResized(dimensions=(8, 5)))
+        await received.wait()
+        before_resuming.append(output.getvalue())
+
+    await wait_for(
+        app(
+            rows(2),
+            output_stream=output,
+            input_stream=terminal.stream,
+            dimensions=(16, 5),
+            viewport=Inline(),
+            resizes=resizes(),
+            autopilot=[Suspend(handler=resize), Quit()],
+        ),
+        5,
+    )
+
+    resumed = output.getvalue().removeprefix(before_resuming[0])
+    assert shown_after(0, resumed, (8, 5)) == ["row 0 wr", "row 1 wr", "", "", ""]
 
 
 async def test_an_inline_app_whose_first_render_fails_leaves_the_prompt_where_it_started(terminal: Terminal) -> None:

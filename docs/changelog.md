@@ -63,6 +63,12 @@
   An app keeps the size a `TerminalResized` gave it when it resumes from a suspension,
   rather than going back to `app`'s `dimensions` or the terminal's size.
 
+- [#475](https://github.com/JoshKarpel/counterweight/pull/475)
+  Cancelling an app while `Suspend.to_program` or another `run_program` runs hangs the program up,
+  rather than leaving it running on the terminal,
+  and apps sharing a process whose programs overlap put back the `SIGINT` and `SIGQUIT` handlers
+  once the last program exits, rather than swallowing both signals from then on.
+
 ## `0.2.1`
 
 Released `2026-12-09`
