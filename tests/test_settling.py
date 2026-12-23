@@ -147,6 +147,14 @@ async def test_the_devlog_records_how_many_components_a_frame_painted_with_stale
     ]
 
 
+async def test_a_component_still_stale_after_a_frame_renders_first_in_the_next_one() -> None:
+    with devlog_lines() as lines:
+        await app(grows([]), headless=True, dimensions=(40, 2), autopilot=[Quit()])
+
+    _, *later_frames = (line for line in lines if "Updated shadow tree" in line)
+    assert set(later_frames) == {"DEBUG    counterweight._app Updated shadow tree components_run=1"}
+
+
 async def test_a_frame_that_fails_to_settle_after_one_that_settled_warns_again(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
