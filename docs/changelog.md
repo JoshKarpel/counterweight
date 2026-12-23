@@ -2,7 +2,25 @@
 
 ## Next
 
+### Added
+
+- [#480](https://github.com/JoshKarpel/counterweight/pull/480)
+  `markdown` and `markdown_document` take `block_renderers` and `span_renderers`,
+  mappings from each type of Markdown node to the function that draws it, such as a code block that folds.
+  Each is given a `MarkdownContext`, which renders the nodes inside its own,
+  and `BLOCK_RENDERERS` and `SPAN_RENDERERS` hold the defaults to merge yours over, and for yours to call.
+  The parts of a block, such as a list's items and a table's cells, have renderers too
+  (see [Renderers](rich-text/markdown.md#renderers)).
+
+- [#480](https://github.com/JoshKarpel/counterweight/pull/480)
+  `markdown` and `markdown_document` take a `parser`, and `markdown_parser` makes one to add markdown-it plugins to,
+  whose new types of node the renderers draw (see [More syntax](rich-text/markdown.md#more-syntax)).
+
 ### Fixed
+
+- [#480](https://github.com/JoshKarpel/counterweight/pull/480)
+  Markdown with emphasis nested hundreds of levels deep, such as a word between two long runs of `*`s,
+  no longer raises `RecursionError`: its text is drawn with the outermost 20 levels.
 
 - [#481](https://github.com/JoshKarpel/counterweight/pull/481)
   `app`'s `output_stream`, `input_stream`, `stdout`, and `stderr` default to the standard streams in place
@@ -11,6 +29,12 @@
   and one run after the streams from import time were closed no longer raises `ValueError`,
   as every app left with the defaults did in the second of two `pytest` runs in one process,
   which is how `mutmut` runs a suite.
+
+### Changed
+
+- [#480](https://github.com/JoshKarpel/counterweight/pull/480)
+  Counterweight requires `mdit-py-plugins` 0.7 or later,
+  the first release that parses [a bare URL inside a link's text](https://github.com/executablebooks/mdit-py-plugins/issues/160).
 
 ## `0.2.1`
 
