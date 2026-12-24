@@ -14,6 +14,12 @@
   Added `app(quit_on_interrupt=False)`, which leaves the process's `SIGINT` handler alone.
   With `resizes` too, the app installs no signal handlers of its own.
 
+- [#476](https://github.com/JoshKarpel/counterweight/pull/476)
+  Added `use_file_bytes` and `use_file_text`, which return a file's contents,
+  and `use_file`, which returns its status, a `FileStat`.
+  Each re-runs the component whenever the file changes, wherever the change was made
+  (see [`use_file`](hooks/use_file.md)).
+
 - [#480](https://github.com/JoshKarpel/counterweight/pull/480)
   `markdown` and `markdown_document` take `block_renderers` and `span_renderers`,
   mappings from each type of Markdown node to the function that draws it, such as a code block that folds.
@@ -32,6 +38,10 @@
   Cancelling the task running `app` stops it as `Quit` does, before the `CancelledError` propagates:
   what its effects print as they stop is printed, an inline app leaves its last frame in the terminal,
   and a recording ends with an exit of 0 (see [Stopping it](app.md#stopping-it)).
+
+- [#476](https://github.com/JoshKarpel/counterweight/pull/476)
+  Counterweight depends on [`without-watch`](https://www.without.help/without-watch/),
+  which only apps that call the file hooks import.
 
 - [#480](https://github.com/JoshKarpel/counterweight/pull/480)
   Counterweight requires `mdit-py-plugins` 0.7 or later,

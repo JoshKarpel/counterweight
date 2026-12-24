@@ -11,7 +11,7 @@ alias l := list
 
 [doc('Run a recipe whenever source files change')]
 watch *CMD:
-    uv run watchfiles --verbosity warning '{{ CMD }}' src/ tests/ docs/
+    uv run without-watch --path src/ --path tests/ --path docs/ -- {{ CMD }}
 
 alias w := watch
 
@@ -34,7 +34,7 @@ alias t := test
 
 [doc('Serve documentation locally, restarting when the config, a hook, a screenshot, or the logo changes')]
 docs-serve PORT="8000":
-    exec uv run watchfiles --target-type command 'mkdocs serve --dev-addr localhost:{{ PORT }}' mkdocs.yml mkdocs_hooks/ docs/assets/ codegen/generate_logo.py
+    exec uv run without-watch --path mkdocs.yml --path mkdocs_hooks/ --path docs/assets/ --path codegen/generate_logo.py -- mkdocs serve --dev-addr localhost:{{ PORT }}
 
 alias d := docs-serve
 

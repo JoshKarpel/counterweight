@@ -56,6 +56,8 @@ from counterweight.examples.snippets import terminals
 from counterweight.examples.snippets import text_input
 from counterweight.examples.snippets import use_controls_first_error
 from counterweight.examples.snippets import use_effect_forecast
+from counterweight.examples.snippets import use_file_saved
+from counterweight.examples.snippets import use_file_settings
 from counterweight.examples.snippets.terminals import PLAIN_SHELL
 from counterweight.geometry import Position
 from counterweight.hooks import use_controls
@@ -331,6 +333,63 @@ async def test_the_config_editor_reads_the_file_again_once_the_editor_exits(
     monkeypatch.setenv("VISUAL", editor)
 
     assert await screen(programs.config_editor(config), keys("x", "e"), (20, 1)) == expected
+
+
+async def test_the_settings_say_when_there_is_no_settings_file(tmp_path: Path) -> None:
+    shown = await screen(use_file_settings.settings(tmp_path / "settings.toml"), dimensions=(30, 4))
+
+    assert shown.splitlines()[2] == "│ No settings yet            │"
+
+
+async def test_the_settings_show_a_date(tmp_path: Path) -> None:
+    path = tmp_path / "settings.toml"
+    path.write_text("updated = 2024-03-05\n")
+
+    shown = await screen(use_file_settings.settings(path), dimensions=(30, 4))
+
+    assert shown.splitlines()[2] == '│ updated = "2024-03-05"     │'
+
+
+@pytest.mark.parametrize(
+    ("contents", "problem"),
+    [(b"theme = [unclosed\n", "Invalid value"), (b'theme = "caf\xe9"\n', "can't decode byte 0xe9")],
+)
+async def test_the_settings_say_when_the_settings_file_does_not_decode_or_parse(
+    tmp_path: Path, contents: bytes, problem: str
+) -> None:
+    path = tmp_path / "settings.toml"
+    path.write_bytes(contents)
+
+    shown = await screen(use_file_settings.settings(path), dimensions=(100, 4))
+
+    assert "Can't read the settings: " in shown
+    assert problem in shown
+
+
+async def test_the_settings_show_what_the_editor_saved(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    path = tmp_path / "settings.toml"
+    path.write_text('theme = "dusk"\n')
+    monkeypatch.setenv("VISUAL", """sh -c 'printf "theme = \\"dawn\\"" > "$1"' editor""")
+
+    shown = await screen(use_file_settings.settings(path), [*keys("x", "e"), showing('theme = "dawn"')], (30, 4))
+
+    assert shown.splitlines()[2] == '│ theme = "dawn"             │'
+
+
+async def test_the_save_time_says_when_there_is_no_file(tmp_path: Path) -> None:
+    shown = await screen(use_file_saved.saved_at(tmp_path / "notes.txt"), dimensions=(30, 4))
+
+    assert shown.splitlines()[2] == "│ Not saved yet              │"
+
+
+async def test_the_save_time_shows_what_the_editor_saved(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    path = tmp_path / "notes.txt"
+    path.write_text("Buy more coffee.\n")
+    monkeypatch.setenv("VISUAL", """sh -c 'printf "Buy more coffee. Water the ferns." > "$1"' editor""")
+
+    shown = await screen(use_file_saved.saved_at(path), [*keys("x", "e"), showing("33 bytes")], (50, 4))
+
+    assert shown.splitlines()[2].startswith("│ 33 bytes, saved ")
 
 
 async def test_the_note_says_when_its_editor_fails_to_start() -> None:

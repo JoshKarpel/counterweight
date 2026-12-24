@@ -327,6 +327,10 @@ Each is equivalent for the reason given; recheck the reason, not just the shape,
   is a no-op in libghostty (probed: it keeps the scroll margins and tab stops, unlike resizing away and back),
   and the snapshot it schedules equals the last one, which `use_state`'s setter drops.- **`key_sequences`' `\x0D` for `\x0d`**: a hex escape's case doesn't change the byte.
 
+### Following files
+
+- **`use_file_text`'s default encoding as `"UTF-8"`**: codec lookup ignores case.
+
 ### Programs and controls
 
 - **`stop_process_group` has no tests.** The suite runs it only in a child Python process, where mutmut's stats pass
