@@ -17,11 +17,11 @@ from collections.abc import Callable
 from collections.abc import Mapping
 from dataclasses import dataclass
 from dataclasses import replace
-from functools import lru_cache
 from itertools import accumulate
 
 from counterweight._graphemes import grapheme_width
 from counterweight._graphemes import graphemes
+from counterweight._utils import cached
 from counterweight.keys import Key
 
 
@@ -61,7 +61,7 @@ class LineClusters:
     widths: tuple[int, ...]
 
 
-@lru_cache(maxsize=2**12)
+@cached(maxsize=2**12)
 def line_clusters(line: str) -> LineClusters:
     """The clusters of `line`, which holds no line break."""
     clusters = graphemes(line)

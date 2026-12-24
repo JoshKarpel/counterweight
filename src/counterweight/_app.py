@@ -80,6 +80,7 @@ from counterweight._output import stop_mouse_tracking
 from counterweight._output import stop_output_control
 from counterweight._output import synchronized
 from counterweight._output import title_instructions
+from counterweight._output import write_flushed
 from counterweight._paint import DEFAULT_CELL_ASPECT_RATIO
 from counterweight._paint import Paint
 from counterweight._paint import Run
@@ -312,12 +313,6 @@ def region_element_style(width: int | None, max_height: int | None) -> Style:
             max_size_height=waxy.AUTO if max_height is None else waxy.Length(max_height),
         ),
     )
-
-
-def write_flushed(stream: TextIO, text: str) -> None:
-    """Writes `text` to `stream` and flushes it, so it reaches the terminal now."""
-    stream.write(text)
-    stream.flush()
 
 
 def start_output(stream: TextIO, viewport: Viewport) -> None:

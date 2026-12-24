@@ -1,11 +1,14 @@
 from __future__ import annotations
 
 import logging
+import os
 from base64 import b64encode
 from collections.abc import Iterable
 from collections.abc import Sequence
 from dataclasses import dataclass
-from functools import lru_cache
+from io import BufferedWriter
+from io import FileIO
+from io import TextIOWrapper
 from typing import Literal
 from typing import TextIO
 from typing import assert_never
@@ -20,6 +23,7 @@ from counterweight._paint import Cell
 from counterweight._paint import Paint
 from counterweight._paint import Run
 from counterweight._paint import svg
+from counterweight._utils import cached
 from counterweight._viewports import FullScreen
 from counterweight._viewports import Inline
 from counterweight._viewports import Viewport
@@ -107,41 +111,62 @@ def output_control_stop(viewport: Viewport) -> str:
             assert_never(unreachable)
 
 
-def start_output_control(stream: TextIO, viewport: Viewport) -> None:
-    stream.write(output_control_start(viewport))
+def write_flushed(stream: TextIO, text: str) -> None:
+    """
+    Writes `text` to `stream` so it reaches the terminal now, after anything already written to `stream`.
+
+    A stream keeps what it fails to write, so closing it, or exiting, would fail again on what the app wrote
+    to a terminal that hung up. A text file is written at its descriptor instead, as the app reads its input,
+    so nothing the app writes is left in it. Any other stream may do more with what it's given than write it to
+    its descriptor, as one that logs or compresses it does, so it's written as any stream is.
+    """
+    if not is_text_file(stream):
+        stream.write(text)
+        stream.flush()
+        return
 
     stream.flush()
+    unwritten = memoryview(text.encode(stream.encoding, stream.errors or "strict"))
+    # A signal, such as a resize's, can interrupt a write to a slow terminal partway through.
+    while unwritten:
+        unwritten = unwritten[os.write(stream.fileno(), unwritten) :]
+
+
+def is_text_file(stream: TextIO) -> bool:
+    """
+    Whether `stream` is what `open` returns for a file opened to write text, as `sys.stdout` is,
+    and not a subclass, which can override `write`.
+    """
+    match stream:
+        case TextIOWrapper(buffer=BufferedWriter(raw=FileIO())):
+            return type(stream) is TextIOWrapper
+        case _:
+            return False
+
+
+def start_output_control(stream: TextIO, viewport: Viewport) -> None:
+    write_flushed(stream, output_control_start(viewport))
 
 
 def stop_output_control(stream: TextIO, viewport: Viewport) -> None:
-    stream.write(output_control_stop(viewport))
-
-    stream.flush()
+    write_flushed(stream, output_control_stop(viewport))
 
 
 def start_mouse_tracking(stream: TextIO) -> None:
-    stream.write(SET_ANY_EVENT_MOUSE_SGR_FORMAT)
-
-    stream.flush()
+    write_flushed(stream, SET_ANY_EVENT_MOUSE_SGR_FORMAT)
 
 
 def stop_mouse_tracking(stream: TextIO) -> None:
-    stream.write(UNSET_ANY_EVENT_MOUSE_SGR_FORMAT)
-
-    stream.flush()
+    write_flushed(stream, UNSET_ANY_EVENT_MOUSE_SGR_FORMAT)
 
 
 def start_bracketed_paste(stream: TextIO) -> None:
     """Have the terminal mark the start and end of pasted text, so it's read as one `Pasted` rather than as keys."""
-    stream.write(BRACKETED_PASTE_ON)
-
-    stream.flush()
+    write_flushed(stream, BRACKETED_PASTE_ON)
 
 
 def stop_bracketed_paste(stream: TextIO) -> None:
-    stream.write(BRACKETED_PASTE_OFF)
-
-    stream.flush()
+    write_flushed(stream, BRACKETED_PASTE_OFF)
 
 
 def move_to(position: Position) -> str:
@@ -221,7 +246,7 @@ def sgr_color(color: AnyColor, base: int) -> str:
             assert_never(unreachable)
 
 
-@lru_cache(maxsize=2**10)
+@cached(maxsize=2**10)
 def sgr_from_cell_style(style: ResolvedCellStyle[AnyColor]) -> str:
     sgr = f"\x1b[{sgr_color(style.foreground, 30)}m\x1b[{sgr_color(style.background, 40)}m"
 

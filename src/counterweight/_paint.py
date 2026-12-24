@@ -9,7 +9,6 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from dataclasses import field as dataclass_field
 from dataclasses import replace
-from functools import lru_cache
 from itertools import accumulate
 from itertools import groupby
 from textwrap import dedent
@@ -24,6 +23,7 @@ from counterweight._layout import Lines
 from counterweight._layout import cells_width
 from counterweight._layout import child_clip
 from counterweight._layout import clipped_axes
+from counterweight._utils import cached
 from counterweight._utils import flyweight
 from counterweight._utils import halve_integer
 from counterweight.elements import AnyElement
@@ -77,7 +77,7 @@ class Cell:
     style: ResolvedCellStyle[AnyColor]
 
     @classmethod
-    @lru_cache(maxsize=2**10)
+    @cached(maxsize=2**10)
     def blank(cls, color: AnyColor) -> Cell:
         """A space on a `color` background."""
         return cls(" ", with_colors(CELL_STYLE_DEFAULTS, CELL_STYLE_DEFAULTS.foreground, color))
@@ -248,7 +248,7 @@ class Paint:
         return PaintView(rows=rows_of(self.cells_in(region)), width=region.width)
 
 
-@lru_cache(maxsize=2**14)
+@cached(maxsize=2**14)
 def styled_grapheme(cell: Cell) -> StyledGrapheme:
     """
     `cell` as a [`Canvas`][counterweight.elements.Canvas] painter draws it: its grapheme, in its style with every field set,
@@ -801,7 +801,7 @@ _UNSEEN = Color(0, 0, 0)
 """The color of the part of a gradient a cell outside the clip would take, which is never drawn."""
 
 
-@lru_cache(maxsize=2**8)
+@cached(maxsize=2**8)
 def glyph_style(style: Style) -> ResolvedCellStyle[AnyColor | Gradient]:
     """
     The style an element with `style` resolves its glyphs against, a `Text`'s text or a `Canvas`'s painter's cells:
@@ -820,7 +820,7 @@ def glyph_style(style: Style) -> ResolvedCellStyle[AnyColor | Gradient]:
     return with_colors(resolved.text_style, resolved.text_style.foreground, background)
 
 
-@lru_cache(maxsize=2**12)
+@cached(maxsize=2**12)
 def edge_strips(outer: Region, inner: Region) -> tuple[Region, ...]:
     """The parts of `outer` outside `inner`, as up to four strips."""
     strips = (
@@ -870,7 +870,7 @@ def ellipsized(line: list[StyledGrapheme], width: int) -> list[StyledGrapheme]:
     return [*kept, *[StyledGrapheme(grapheme=" ", style=line[cut].style)] * left_over, ELLIPSIS]
 
 
-@lru_cache(maxsize=2**12)
+@cached(maxsize=2**12)
 def line_cells(
     line: tuple[StyledGrapheme, ...],
     justify: TextJustify,
@@ -901,7 +901,7 @@ def line_cells(
 _ONE_CELL = waxy.Length(1)
 
 
-@lru_cache(maxsize=2**12)
+@cached(maxsize=2**12)
 def border_sides(style: Style) -> BorderSides:
     """
     Which sides of the border an element with `style` draws, left, right, top and bottom:
@@ -918,7 +918,7 @@ def border_sides(style: Style) -> BorderSides:
     )
 
 
-@lru_cache(maxsize=2**12)
+@cached(maxsize=2**12)
 def border_fills(
     kind: BorderKind | None,
     cell_style: ResolvedCellStyle[AnyColor],
@@ -934,7 +934,7 @@ def border_fills(
     return tuple((part, Cell(character, cell_style)) for part, character in parts), corners
 
 
-@lru_cache(maxsize=2**12)
+@cached(maxsize=2**12)
 def border_parts(
     kind: BorderKind | None,
     contract: int,

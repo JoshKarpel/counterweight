@@ -1,10 +1,10 @@
-from functools import lru_cache
 from typing import Literal
 from typing import cast
 from typing import overload
 
 import waxy
 
+from counterweight._utils import cached
 from counterweight.styles import TERMINAL_DEFAULT
 from counterweight.styles import AnyColor
 from counterweight.styles import BorderKind
@@ -789,13 +789,13 @@ content_box = Style(layout=waxy.Style(box_sizing=waxy.BoxSizing.ContentBox))
 border_box = Style(layout=waxy.Style(box_sizing=waxy.BoxSizing.BorderBox))
 
 
-@lru_cache(maxsize=256)
+@cached(maxsize=256)
 def grow(n: float) -> Style:
     """Take `n` shares of the free space along the parent's main axis (`flex_grow`)."""
     return Style(layout=waxy.Style(flex_grow=float(n)))
 
 
-@lru_cache(maxsize=256)
+@cached(maxsize=256)
 def shrink(n: float) -> Style:
     """Give up `n` shares of the overflow along the parent's main axis when the children don't fit (`flex_shrink`)."""
     return Style(layout=waxy.Style(flex_shrink=float(n)))
@@ -816,31 +816,31 @@ def _constraint(basis: waxy.Length | waxy.Percent, grow: float, shrink: float) -
     )
 
 
-@lru_cache(maxsize=256)
+@cached(maxsize=256)
 def length(n: int) -> Style:
     """Take exactly `n` cells along the parent's main axis, whatever the content (ratatui's `Length`)."""
     return _constraint(waxy.Length(n), grow=0, shrink=0)
 
 
-@lru_cache(maxsize=256)
+@cached(maxsize=256)
 def percentage(p: float) -> Style:
     """Take `p` percent of the parent's main axis, whatever the content (ratatui's `Percentage`)."""
     return _constraint(waxy.Percent(p / 100), grow=0, shrink=0)
 
 
-@lru_cache(maxsize=256)
+@cached(maxsize=256)
 def ratio(numerator: int, denominator: int) -> Style:
     """Take `numerator / denominator` of the parent's main axis, whatever the content (ratatui's `Ratio`)."""
     return _constraint(waxy.Percent(numerator / denominator), grow=0, shrink=0)
 
 
-@lru_cache(maxsize=256)
+@cached(maxsize=256)
 def fill(n: float = 1) -> Style:
     """Share the parent's free main-axis space in proportion to `n`, whatever the content (ratatui's `Fill`)."""
     return _constraint(waxy.Length(0), grow=float(n), shrink=1)
 
 
-@lru_cache(maxsize=256)
+@cached(maxsize=256)
 def fr(n: float = 1) -> waxy.Minmax:
     """
     A grid track taking `n` shares of the free space, whatever the content (`minmax(0, n fr)`).
@@ -850,7 +850,7 @@ def fr(n: float = 1) -> waxy.Minmax:
     return waxy.Minmax(waxy.Length(0), waxy.Fraction(n))
 
 
-@lru_cache(maxsize=256)
+@cached(maxsize=256)
 def span(n: int) -> waxy.GridSpan:
     """A grid placement spanning `n` tracks, for `grid_row` and `grid_column`."""
     return waxy.GridSpan(n)
@@ -874,49 +874,49 @@ full_height = stretch_height
 full = stretch_width | stretch_height
 
 
-@lru_cache(maxsize=256)
+@cached(maxsize=256)
 def inset_top(n: int) -> Style:
     """Inset a positioned box `n` cells from the top."""
     return Style(layout=waxy.Style(inset_top=waxy.Length(n)))
 
 
-@lru_cache(maxsize=256)
+@cached(maxsize=256)
 def inset_bottom(n: int) -> Style:
     """Inset a positioned box `n` cells from the bottom."""
     return Style(layout=waxy.Style(inset_bottom=waxy.Length(n)))
 
 
-@lru_cache(maxsize=256)
+@cached(maxsize=256)
 def inset_left(n: int) -> Style:
     """Inset a positioned box `n` cells from the left."""
     return Style(layout=waxy.Style(inset_left=waxy.Length(n)))
 
 
-@lru_cache(maxsize=256)
+@cached(maxsize=256)
 def inset_right(n: int) -> Style:
     """Inset a positioned box `n` cells from the right."""
     return Style(layout=waxy.Style(inset_right=waxy.Length(n)))
 
 
-@lru_cache(maxsize=256)
+@cached(maxsize=256)
 def inset_x(n: int) -> Style:
     """Inset a positioned box `n` cells from the left and right."""
     return Style(layout=waxy.Style(inset_left=waxy.Length(n), inset_right=waxy.Length(n)))
 
 
-@lru_cache(maxsize=256)
+@cached(maxsize=256)
 def inset_y(n: int) -> Style:
     """Inset a positioned box `n` cells from the top and bottom."""
     return Style(layout=waxy.Style(inset_top=waxy.Length(n), inset_bottom=waxy.Length(n)))
 
 
-@lru_cache(maxsize=256)
+@cached(maxsize=256)
 def inset(n: int) -> Style:
     """Inset a positioned box `n` cells from all four sides."""
     return inset_sides(n, n, n, n)
 
 
-@lru_cache(maxsize=256)
+@cached(maxsize=256)
 def inset_sides(top: int, right: int, bottom: int, left: int) -> Style:
     """Inset a positioned box from each side separately, in the order of CSS's four-value `inset`."""
     return Style(
@@ -929,7 +929,7 @@ def inset_sides(top: int, right: int, bottom: int, left: int) -> Style:
     )
 
 
-@lru_cache(maxsize=256)
+@cached(maxsize=256)
 def z(z: int = 0) -> Style:
     """
     Draw the box and its descendants as one layer at `z` among the boxes of the stacking context it belongs to,
@@ -938,49 +938,49 @@ def z(z: int = 0) -> Style:
     return Style(z=z)
 
 
-@lru_cache(maxsize=256)
+@cached(maxsize=256)
 def width(n: int) -> Style:
     """Make the box `n` cells wide."""
     return Style(layout=waxy.Style(size_width=waxy.Length(n)))
 
 
-@lru_cache(maxsize=256)
+@cached(maxsize=256)
 def height(n: int) -> Style:
     """Make the box `n` cells tall."""
     return Style(layout=waxy.Style(size_height=waxy.Length(n)))
 
 
-@lru_cache(maxsize=256)
+@cached(maxsize=256)
 def size(w: int, h: int) -> Style:
     """Make the box `w` cells wide and `h` cells tall."""
     return Style(layout=waxy.Style(size_width=waxy.Length(w), size_height=waxy.Length(h)))
 
 
-@lru_cache(maxsize=256)
+@cached(maxsize=256)
 def min_width(n: int) -> Style:
     """Keep the box at least `n` cells wide."""
     return Style(layout=waxy.Style(min_size_width=waxy.Length(n)))
 
 
-@lru_cache(maxsize=256)
+@cached(maxsize=256)
 def min_height(n: int) -> Style:
     """Keep the box at least `n` cells tall."""
     return Style(layout=waxy.Style(min_size_height=waxy.Length(n)))
 
 
-@lru_cache(maxsize=256)
+@cached(maxsize=256)
 def max_width(n: int) -> Style:
     """Keep the box at most `n` cells wide."""
     return Style(layout=waxy.Style(max_size_width=waxy.Length(n)))
 
 
-@lru_cache(maxsize=256)
+@cached(maxsize=256)
 def max_height(n: int) -> Style:
     """Keep the box at most `n` cells tall."""
     return Style(layout=waxy.Style(max_size_height=waxy.Length(n)))
 
 
-@lru_cache(maxsize=256)
+@cached(maxsize=256)
 def aspect_ratio(ratio: float) -> Style:
     """Keep the box's width divided by its height at `ratio`, so either one sets the other."""
     return Style(layout=waxy.Style(aspect_ratio=ratio))
@@ -994,19 +994,19 @@ def _line(line: waxy.GridPlacementValue | int | None) -> waxy.GridPlacementValue
     return waxy.GridLine(line) if isinstance(line, int) else line
 
 
-@lru_cache(maxsize=256)
+@cached(maxsize=256)
 def grid_template_rows(*tracks: waxy.GridTrackValue | int) -> Style:
     """Define the grid's rows, one track each, with an `int` meaning that many cells."""
     return Style(layout=waxy.Style(grid_template_rows=[_track(t) for t in tracks]))
 
 
-@lru_cache(maxsize=256)
+@cached(maxsize=256)
 def grid_template_columns(*tracks: waxy.GridTrackValue | int) -> Style:
     """Define the grid's columns, one track each, with an `int` meaning that many cells."""
     return Style(layout=waxy.Style(grid_template_columns=[_track(t) for t in tracks]))
 
 
-@lru_cache(maxsize=256)
+@cached(maxsize=256)
 def grid_row(
     start: waxy.GridPlacementValue | int | None = None, end: waxy.GridPlacementValue | int | None = None
 ) -> Style:
@@ -1014,7 +1014,7 @@ def grid_row(
     return Style(layout=waxy.Style(grid_row=waxy.GridPlacement(start=_line(start), end=_line(end))))
 
 
-@lru_cache(maxsize=256)
+@cached(maxsize=256)
 def grid_column(
     start: waxy.GridPlacementValue | int | None = None, end: waxy.GridPlacementValue | int | None = None
 ) -> Style:
@@ -1022,13 +1022,13 @@ def grid_column(
     return Style(layout=waxy.Style(grid_column=waxy.GridPlacement(start=_line(start), end=_line(end))))
 
 
-@lru_cache(maxsize=256)
+@cached(maxsize=256)
 def border_contract(n: int) -> Style:
     """Stop each border edge `n` cells short at an end next to a side that isn't drawn."""
     return Style(border_contract=n)
 
 
-@lru_cache(maxsize=256)
+@cached(maxsize=256)
 def border_sides(sides: frozenset[Side]) -> Style:
     """Draw the border on exactly the given sides."""
     return Style(
@@ -1041,43 +1041,43 @@ def border_sides(sides: frozenset[Side]) -> Style:
     )
 
 
-@lru_cache(maxsize=256)
+@cached(maxsize=256)
 def margin_top(n: int) -> Style:
     """Put `n` cells of margin above the box."""
     return Style(layout=waxy.Style(margin_top=waxy.Length(n)))
 
 
-@lru_cache(maxsize=256)
+@cached(maxsize=256)
 def margin_bottom(n: int) -> Style:
     """Put `n` cells of margin below the box."""
     return Style(layout=waxy.Style(margin_bottom=waxy.Length(n)))
 
 
-@lru_cache(maxsize=256)
+@cached(maxsize=256)
 def margin_left(n: int) -> Style:
     """Put `n` cells of margin left of the box."""
     return Style(layout=waxy.Style(margin_left=waxy.Length(n)))
 
 
-@lru_cache(maxsize=256)
+@cached(maxsize=256)
 def margin_right(n: int) -> Style:
     """Put `n` cells of margin right of the box."""
     return Style(layout=waxy.Style(margin_right=waxy.Length(n)))
 
 
-@lru_cache(maxsize=256)
+@cached(maxsize=256)
 def margin_x(n: int) -> Style:
     """Put `n` cells of margin left and right of the box."""
     return Style(layout=waxy.Style(margin_left=waxy.Length(n), margin_right=waxy.Length(n)))
 
 
-@lru_cache(maxsize=256)
+@cached(maxsize=256)
 def margin_y(n: int) -> Style:
     """Put `n` cells of margin above and below the box."""
     return Style(layout=waxy.Style(margin_top=waxy.Length(n), margin_bottom=waxy.Length(n)))
 
 
-@lru_cache(maxsize=256)
+@cached(maxsize=256)
 def margin(n: int) -> Style:
     """Put `n` cells of margin on all four sides of the box."""
     return Style(
@@ -1090,7 +1090,7 @@ def margin(n: int) -> Style:
     )
 
 
-@lru_cache(maxsize=256)
+@cached(maxsize=256)
 def margin_sides(top: int, right: int, bottom: int, left: int) -> Style:
     """Put margin on each side of the box separately, in the order of CSS's four-value `margin`."""
     return Style(
@@ -1103,25 +1103,25 @@ def margin_sides(top: int, right: int, bottom: int, left: int) -> Style:
     )
 
 
-@lru_cache(maxsize=256)
+@cached(maxsize=256)
 def gap_width(n: int) -> Style:
     """Put `n` cells between children placed side by side."""
     return Style(layout=waxy.Style(gap_width=waxy.Length(n)))
 
 
-@lru_cache(maxsize=256)
+@cached(maxsize=256)
 def gap_height(n: int) -> Style:
     """Put `n` cells between children placed one above another."""
     return Style(layout=waxy.Style(gap_height=waxy.Length(n)))
 
 
-@lru_cache(maxsize=256)
+@cached(maxsize=256)
 def gap(n: int) -> Style:
     """Put `n` cells between children in both directions."""
     return Style(layout=waxy.Style(gap_width=waxy.Length(n), gap_height=waxy.Length(n)))
 
 
-@lru_cache(maxsize=256)
+@cached(maxsize=256)
 def pad(n: int) -> Style:
     """Put `n` cells of padding inside the border on all four sides."""
     return Style(
@@ -1134,43 +1134,43 @@ def pad(n: int) -> Style:
     )
 
 
-@lru_cache(maxsize=256)
+@cached(maxsize=256)
 def pad_x(n: int) -> Style:
     """Put `n` cells of padding inside the border on the left and right."""
     return Style(layout=waxy.Style(padding_left=waxy.Length(n), padding_right=waxy.Length(n)))
 
 
-@lru_cache(maxsize=256)
+@cached(maxsize=256)
 def pad_y(n: int) -> Style:
     """Put `n` cells of padding inside the border on the top and bottom."""
     return Style(layout=waxy.Style(padding_top=waxy.Length(n), padding_bottom=waxy.Length(n)))
 
 
-@lru_cache(maxsize=256)
+@cached(maxsize=256)
 def pad_top(n: int) -> Style:
     """Put `n` cells of padding inside the border on the top."""
     return Style(layout=waxy.Style(padding_top=waxy.Length(n)))
 
 
-@lru_cache(maxsize=256)
+@cached(maxsize=256)
 def pad_bottom(n: int) -> Style:
     """Put `n` cells of padding inside the border on the bottom."""
     return Style(layout=waxy.Style(padding_bottom=waxy.Length(n)))
 
 
-@lru_cache(maxsize=256)
+@cached(maxsize=256)
 def pad_left(n: int) -> Style:
     """Put `n` cells of padding inside the border on the left."""
     return Style(layout=waxy.Style(padding_left=waxy.Length(n)))
 
 
-@lru_cache(maxsize=256)
+@cached(maxsize=256)
 def pad_right(n: int) -> Style:
     """Put `n` cells of padding inside the border on the right."""
     return Style(layout=waxy.Style(padding_right=waxy.Length(n)))
 
 
-@lru_cache(maxsize=256)
+@cached(maxsize=256)
 def pad_sides(top: int, right: int, bottom: int, left: int) -> Style:
     """Put padding inside the border on each side separately, in the order of CSS's four-value `padding`."""
     return Style(
@@ -1192,7 +1192,7 @@ def _color(color: ColorName | AnyColor | Gradient, shade: Shade | None) -> AnyCo
 def text_color(color: ColorName, shade: Shade) -> Style: ...
 @overload
 def text_color(color: AnyColor | Gradient) -> Style: ...
-@lru_cache(maxsize=256)
+@cached(maxsize=256)
 def text_color(color: ColorName | AnyColor | Gradient, shade: Shade | None = None) -> Style:
     """Color the text with a palette color, by name and shade, or with any color or gradient."""
     return Style(text_style=CellStyle(foreground=_color(color, shade)))
@@ -1202,7 +1202,7 @@ def text_color(color: ColorName | AnyColor | Gradient, shade: Shade | None = Non
 def text_bg(color: ColorName, shade: Shade) -> Style: ...
 @overload
 def text_bg(color: AnyColor | Gradient) -> Style: ...
-@lru_cache(maxsize=256)
+@cached(maxsize=256)
 def text_bg(color: ColorName | AnyColor | Gradient, shade: Shade | None = None) -> Style:
     """Color the background behind the text with a palette color, by name and shade, or with any color or gradient."""
     return Style(text_style=CellStyle(background=_color(color, shade)))
@@ -1212,7 +1212,7 @@ def text_bg(color: ColorName | AnyColor | Gradient, shade: Shade | None = None) 
 def border_color(color: ColorName, shade: Shade) -> Style: ...
 @overload
 def border_color(color: AnyColor | Gradient) -> Style: ...
-@lru_cache(maxsize=256)
+@cached(maxsize=256)
 def border_color(color: ColorName | AnyColor | Gradient, shade: Shade | None = None) -> Style:
     """Color the border characters with a palette color, by name and shade, or with any color or gradient."""
     return Style(border_style=CellStyle(foreground=_color(color, shade)))
@@ -1222,7 +1222,7 @@ def border_color(color: ColorName | AnyColor | Gradient, shade: Shade | None = N
 def border_bg(color: ColorName, shade: Shade) -> Style: ...
 @overload
 def border_bg(color: AnyColor | Gradient) -> Style: ...
-@lru_cache(maxsize=256)
+@cached(maxsize=256)
 def border_bg(color: ColorName | AnyColor | Gradient, shade: Shade | None = None) -> Style:
     """
     Color the background behind the border characters with a palette color, by name and shade,
@@ -1235,7 +1235,7 @@ def border_bg(color: ColorName | AnyColor | Gradient, shade: Shade | None = None
 def margin_color(color: ColorName, shade: Shade) -> Style: ...
 @overload
 def margin_color(color: AnyColor | Gradient) -> Style: ...
-@lru_cache(maxsize=256)
+@cached(maxsize=256)
 def margin_color(color: ColorName | AnyColor | Gradient, shade: Shade | None = None) -> Style:
     """Fill the margin with a palette color, by name and shade, or with any color or gradient."""
     return Style(margin_color=_color(color, shade))
@@ -1245,7 +1245,7 @@ def margin_color(color: ColorName | AnyColor | Gradient, shade: Shade | None = N
 def padding_color(color: ColorName, shade: Shade) -> Style: ...
 @overload
 def padding_color(color: AnyColor | Gradient) -> Style: ...
-@lru_cache(maxsize=256)
+@cached(maxsize=256)
 def padding_color(color: ColorName | AnyColor | Gradient, shade: Shade | None = None) -> Style:
     """Fill the padding with a palette color, by name and shade, or with any color or gradient."""
     return Style(padding_color=_color(color, shade))
@@ -1255,7 +1255,7 @@ def padding_color(color: ColorName | AnyColor | Gradient, shade: Shade | None = 
 def content_color(color: ColorName, shade: Shade) -> Style: ...
 @overload
 def content_color(color: AnyColor | Gradient) -> Style: ...
-@lru_cache(maxsize=256)
+@cached(maxsize=256)
 def content_color(color: ColorName | AnyColor | Gradient, shade: Shade | None = None) -> Style:
     """
     Fill the whole box with a palette color, by name and shade, or with any color or gradient,
@@ -1264,7 +1264,7 @@ def content_color(color: ColorName | AnyColor | Gradient, shade: Shade | None = 
     return Style(content_color=_color(color, shade))
 
 
-@lru_cache(maxsize=256)
+@cached(maxsize=256)
 def text_link(uri: str | None) -> Style:
     """
     Make the text a hyperlink to `uri`, which the terminal opens when it's clicked,
@@ -1273,85 +1273,85 @@ def text_link(uri: str | None) -> Style:
     return Style(text_style=CellStyle(link=uri))
 
 
-@lru_cache(maxsize=256)
+@cached(maxsize=256)
 def text_indexed(index: int) -> Style:
     """Color the text with entry `index` of the terminal's palette, which follows the user's theme."""
     return Style(text_style=CellStyle(foreground=IndexedColor(index)))
 
 
-@lru_cache(maxsize=256)
+@cached(maxsize=256)
 def text_bg_indexed(index: int) -> Style:
     """Color the background behind the text with entry `index` of the terminal's palette."""
     return Style(text_style=CellStyle(background=IndexedColor(index)))
 
 
-@lru_cache(maxsize=256)
+@cached(maxsize=256)
 def border_indexed(index: int) -> Style:
     """Color the border characters with entry `index` of the terminal's palette."""
     return Style(border_style=CellStyle(foreground=IndexedColor(index)))
 
 
-@lru_cache(maxsize=256)
+@cached(maxsize=256)
 def border_bg_indexed(index: int) -> Style:
     """Color the background behind the border characters with entry `index` of the terminal's palette."""
     return Style(border_style=CellStyle(background=IndexedColor(index)))
 
 
-@lru_cache(maxsize=256)
+@cached(maxsize=256)
 def margin_indexed(index: int) -> Style:
     """Fill the margin with entry `index` of the terminal's palette."""
     return Style(margin_color=IndexedColor(index))
 
 
-@lru_cache(maxsize=256)
+@cached(maxsize=256)
 def padding_indexed(index: int) -> Style:
     """Fill the padding with entry `index` of the terminal's palette."""
     return Style(padding_color=IndexedColor(index))
 
 
-@lru_cache(maxsize=256)
+@cached(maxsize=256)
 def content_indexed(index: int) -> Style:
     """Fill the whole box with entry `index` of the terminal's palette, under any margin, padding and border colors."""
     return Style(content_color=IndexedColor(index))
 
 
-@lru_cache(maxsize=256)
+@cached(maxsize=256)
 def text_gradient(gradient: Gradient) -> Style:
     """Color the text with a gradient, which maps over the content box unless it names another box."""
     return Style(text_style=CellStyle(foreground=gradient))
 
 
-@lru_cache(maxsize=256)
+@cached(maxsize=256)
 def text_bg_gradient(gradient: Gradient) -> Style:
     """Color the background behind the text with a gradient, which maps over the content box unless it names another."""
     return Style(text_style=CellStyle(background=gradient))
 
 
-@lru_cache(maxsize=256)
+@cached(maxsize=256)
 def border_gradient(gradient: Gradient) -> Style:
     """Color the border characters with a gradient, which maps over the border box unless it names another."""
     return Style(border_style=CellStyle(foreground=gradient))
 
 
-@lru_cache(maxsize=256)
+@cached(maxsize=256)
 def border_bg_gradient(gradient: Gradient) -> Style:
     """Color the background behind the border characters with a gradient, over the border box unless it names another."""
     return Style(border_style=CellStyle(background=gradient))
 
 
-@lru_cache(maxsize=256)
+@cached(maxsize=256)
 def margin_gradient(gradient: Gradient) -> Style:
     """Fill the margin with a gradient, which maps over the margin box unless it names another."""
     return Style(margin_color=gradient)
 
 
-@lru_cache(maxsize=256)
+@cached(maxsize=256)
 def padding_gradient(gradient: Gradient) -> Style:
     """Fill the padding with a gradient, which maps over the padding box unless it names another."""
     return Style(padding_color=gradient)
 
 
-@lru_cache(maxsize=256)
+@cached(maxsize=256)
 def content_gradient(gradient: Gradient) -> Style:
     """
     Fill the whole box with a gradient, under any margin, padding and border colors,

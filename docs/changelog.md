@@ -64,6 +64,9 @@
 - [#475](https://github.com/JoshKarpel/counterweight/pull/475)
   An app whose terminal hangs up stops as `Quit` does, and `app` returns,
   rather than running on with no input, and raising `OSError` once something stopped it.
+  It leaves nothing it wrote in `output_stream`'s buffer, so closing the stream afterward doesn't raise `OSError`,
+  and a program that outlives its terminal, as under `nohup`, exits normally
+  (see [Stopping it](app.md#stopping-it)).
 
 - [#475](https://github.com/JoshKarpel/counterweight/pull/475)
   An app that stops or suspends puts back the `SIGWINCH` handler it replaced, rather than the default one,

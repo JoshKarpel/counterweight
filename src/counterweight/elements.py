@@ -3,13 +3,13 @@ from __future__ import annotations
 from collections.abc import Iterator
 from dataclasses import dataclass
 from dataclasses import field
-from functools import lru_cache
 from itertools import chain
 from typing import Protocol
 
 from counterweight._graphemes import grapheme_width
 from counterweight._graphemes import graphemes
 from counterweight._graphemes import visible
+from counterweight._utils import cached
 from counterweight._utils import flyweight
 from counterweight.events import InputHandler
 from counterweight.focus import ElementHandle
@@ -228,7 +228,7 @@ class _StyledGraphemes(dict[str, StyledGrapheme]):
         return cell
 
 
-@lru_cache(maxsize=2**12)
+@cached(maxsize=2**12)
 def styled_cells(content: str, style: CellStyle) -> tuple[StyledGrapheme, ...]:
     """
     The grapheme clusters of `content`, each styled with `style`.

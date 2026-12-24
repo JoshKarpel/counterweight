@@ -151,7 +151,7 @@ def test_rounded_intervals_add_up_to_the_rounded_total_however_many_there_are(ga
     "event",
     [
         KeyPressed(key="a"),
-        KeyPressed(key="é"),
+        pytest.param(KeyPressed(key="é"), id="KeyPressed(key=e-acute)"),
         KeyPressed(key=Key.Up),
         KeyPressed(key=Key.ControlC),
         KeyPressed(key="alt+b"),

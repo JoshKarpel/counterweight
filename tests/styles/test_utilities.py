@@ -506,6 +506,6 @@ def test_star_import_brings_in_the_utilities_and_their_types(name: str) -> None:
     assert name in star_import_names()
 
 
-@pytest.mark.parametrize("name", ["cast", "overload", "lru_cache", "Literal", "waxy", "Style", "AnyColor", "Gradient"])
+@pytest.mark.parametrize("name", ["cast", "overload", "cached", "Literal", "waxy", "Style", "AnyColor", "Gradient"])
 def test_star_import_leaves_out_what_the_module_imports(name: str) -> None:
     assert name not in star_import_names()

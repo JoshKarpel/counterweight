@@ -12,7 +12,6 @@ from __future__ import annotations
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import timedelta
-from functools import lru_cache
 from types import TracebackType
 from typing import Literal
 from typing import Self
@@ -24,6 +23,7 @@ from evp import Terminal
 
 from counterweight._graphemes import grapheme_width
 from counterweight._graphemes import graphemes
+from counterweight._utils import cached
 from counterweight.elements import Rows
 from counterweight.elements import StyledGrapheme
 from counterweight.geometry import Position
@@ -426,7 +426,7 @@ def is_unchanged(last: Screen, screen: Screen) -> bool:
     )
 
 
-@lru_cache(maxsize=2**10)
+@cached(maxsize=2**10)
 def cell_style(
     foreground: AnyColor | None,
     background: AnyColor | None,
@@ -448,7 +448,7 @@ def cell_style(
     )
 
 
-@lru_cache(maxsize=2**12)
+@cached(maxsize=2**12)
 def cells_for(text: str, columns: int, style: CellStyle) -> tuple[StyledGrapheme, ...]:
     """
     The cells that show one of libghostty's cells, `text` taking `columns` columns, in `style`.
