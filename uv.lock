@@ -1501,7 +1501,7 @@ wheels = [
 [[package]]
 name = "without-async"
 version = "0.0.0"
-source = { git = "https://github.com/JoshKarpel/without?subdirectory=packages%2Fwithout_async&branch=main#2bab28c7fd775180c5e3a7880444077bb2a70ca5" }
+source = { git = "https://github.com/JoshKarpel/without?subdirectory=packages%2Fwithout_async&branch=main#0faf48770dc7174aab44543f7ec63fed22896048" }
 
 [[package]]
 name = "without-cli"
@@ -1527,7 +1527,7 @@ wheels = [
 [[package]]
 name = "without-streams"
 version = "0.0.0"
-source = { git = "https://github.com/JoshKarpel/without?subdirectory=packages%2Fwithout_streams&branch=main#2bab28c7fd775180c5e3a7880444077bb2a70ca5" }
+source = { git = "https://github.com/JoshKarpel/without?subdirectory=packages%2Fwithout_streams&branch=main#0faf48770dc7174aab44543f7ec63fed22896048" }
 dependencies = [
     { name = "without-async" },
 ]
@@ -1535,7 +1535,7 @@ dependencies = [
 [[package]]
 name = "without-subprocess"
 version = "0.0.0"
-source = { git = "https://github.com/JoshKarpel/without?subdirectory=packages%2Fwithout_subprocess&branch=main#2bab28c7fd775180c5e3a7880444077bb2a70ca5" }
+source = { git = "https://github.com/JoshKarpel/without?subdirectory=packages%2Fwithout_subprocess&branch=main#0faf48770dc7174aab44543f7ec63fed22896048" }
 dependencies = [
     { name = "without-async" },
 ]
@@ -1543,7 +1543,7 @@ dependencies = [
 [[package]]
 name = "without-watch"
 version = "0.0.0"
-source = { git = "https://github.com/JoshKarpel/without?subdirectory=packages%2Fwithout_watch&branch=main#2bab28c7fd775180c5e3a7880444077bb2a70ca5" }
+source = { git = "https://github.com/JoshKarpel/without?subdirectory=packages%2Fwithout_watch&branch=main#0faf48770dc7174aab44543f7ec63fed22896048" }
 dependencies = [
     { name = "pathspec" },
     { name = "without-async" },
