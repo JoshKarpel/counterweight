@@ -10,10 +10,10 @@ from __future__ import annotations
 from collections.abc import Callable
 from collections.abc import Mapping
 from dataclasses import dataclass
-from functools import lru_cache
 
 from counterweight._graphemes import grapheme_width
 from counterweight._graphemes import graphemes
+from counterweight._utils import cached
 from counterweight.headless._text_editing import DROPPED_CONTROLS
 from counterweight.headless._text_editing import KEY_EDITS
 from counterweight.headless._text_editing import LINE_BREAKS
@@ -35,7 +35,7 @@ from counterweight.headless._text_editing import value_start
 from counterweight.keys import Key
 
 
-@lru_cache(maxsize=2**12)
+@cached(maxsize=2**12)
 def row_starts(line: str, width: int) -> tuple[int, ...]:
     """
     The offset in `line` where each of its rows starts, wrapping it at `width` cells.
@@ -237,7 +237,7 @@ def move_down(width: int, count: int) -> Edit:
     return move_vertically(width, rows_away(count, next_row), value_end)
 
 
-@lru_cache(maxsize=2**6)
+@cached(maxsize=2**6)
 def key_edits(width: int, enter_inserts_newline: bool) -> Mapping[str, Edit]:
     """
     The edit each key makes in text wrapped at `width`: those it makes in one line of text,

@@ -45,12 +45,12 @@ and a run that crashed can leave mutants marked "no tests" that never ran.
   `tests/conftest.py`'s `programs_end_with_their_test` kills any such group still running when a test ends,
   and fails the test, so the mutant counts as killed.
 - **Warm caches hide mutants.** Each mutmut worker forks from a parent that has already run every test,
-  so every `lru_cache` is full, and a function that only runs on a cache miss never runs under its mutant:
+  so every cache is full, and a function that only runs on a cache miss never runs under its mutant:
   `paint.justify_line` sits behind `line_cells`, `CellStyle.__post_init__` behind its flyweight.
-  `tests/conftest.py` empties every counterweight `lru_cache` (flyweights included) at the start of each worker.
+  `tests/conftest.py` empties every cache `cached` made (flyweights' included) at the start of each worker.
   It also empties them before every test in mutmut's stats pass, which maps each function to the tests that run it,
   so a function behind a cache is mapped to every test that reaches it, not just the first to miss.
-  A new cache needs nothing extra, but a test that compares a cached object by identity with one built before
+  A new cache needs nothing extra if it's made with `cached`, as ruff checks, but a test that compares a cached object by identity with one built before
   the caches were emptied (`cell is BLANK`, where `Cell` is a flyweight) fails in every mutmut worker,
   counting every mutant it reaches as killed. Compare such values by equality.
 - **The baseline runs each test twice in one process** (the stats pass, then the clean run),

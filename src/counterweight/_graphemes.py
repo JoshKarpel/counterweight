@@ -5,11 +5,12 @@ and how many terminal cells each cluster takes.
 
 from __future__ import annotations
 
-from functools import lru_cache
 from unicodedata import category
 from unicodedata import iter_graphemes
 
 from wcwidth import wcswidth
+
+from counterweight._utils import cached
 
 LINE_BREAKS = frozenset({"\n", "\r\n"})
 
@@ -27,7 +28,7 @@ def graphemes(text: str) -> list[str]:
     return [str(segment) for segment in iter_graphemes(text)]
 
 
-@lru_cache(maxsize=2**12)
+@cached(maxsize=2**12)
 def visible(grapheme: str) -> str:
     """
     `grapheme`, or a symbol standing in for it if it's a control character other than a line break,
@@ -45,7 +46,7 @@ def visible(grapheme: str) -> str:
     return REPLACEMENT_CHARACTER
 
 
-@lru_cache(maxsize=2**12)
+@cached(maxsize=2**12)
 def grapheme_width(grapheme: str) -> int:
     """
     How many terminal cells a grapheme cluster takes as counterweight draws it,

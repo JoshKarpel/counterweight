@@ -6,7 +6,6 @@ from base64 import b64encode
 from collections.abc import Iterable
 from collections.abc import Sequence
 from dataclasses import dataclass
-from functools import lru_cache
 from io import BufferedWriter
 from io import FileIO
 from io import TextIOWrapper
@@ -24,6 +23,7 @@ from counterweight._paint import Cell
 from counterweight._paint import Paint
 from counterweight._paint import Run
 from counterweight._paint import svg
+from counterweight._utils import cached
 from counterweight._viewports import FullScreen
 from counterweight._viewports import Inline
 from counterweight._viewports import Viewport
@@ -246,7 +246,7 @@ def sgr_color(color: AnyColor, base: int) -> str:
             assert_never(unreachable)
 
 
-@lru_cache(maxsize=2**10)
+@cached(maxsize=2**10)
 def sgr_from_cell_style(style: ResolvedCellStyle[AnyColor]) -> str:
     sgr = f"\x1b[{sgr_color(style.foreground, 30)}m\x1b[{sgr_color(style.background, 40)}m"
 

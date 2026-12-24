@@ -8,7 +8,6 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from dataclasses import field
 from dataclasses import replace
-from functools import lru_cache
 from itertools import chain
 from itertools import repeat
 from math import inf
@@ -18,6 +17,7 @@ from typing import assert_never
 import waxy
 
 from counterweight._graphemes import LINE_BREAKS
+from counterweight._utils import cached
 from counterweight.controls import ScrollAlignment
 from counterweight.controls import ScrollBy
 from counterweight.controls import ScrollIntoView
@@ -532,7 +532,7 @@ _NO_BORDER = waxy.Style(
 )
 
 
-@lru_cache(maxsize=2**12)
+@cached(maxsize=2**12)
 def layout_style(style: Style) -> waxy.Style:
     """
     The waxy style an element is laid out with: its `layout`, without border widths
@@ -623,7 +623,7 @@ def place(
     return placements, placed, scrolls, tuple(scroll_containers)
 
 
-@lru_cache(maxsize=2**12)
+@cached(maxsize=2**12)
 def scrolled_axes(style: Style) -> tuple[bool, bool]:
     """Whether an element with `style` is a scroll container horizontally and vertically: its overflow is `Scroll`."""
     layout = style.layout
@@ -793,7 +793,7 @@ def scroll_of(requested: Position, max_offset: Position, padding: Region) -> Scr
     return replace(unclamped, offset=unclamped.clamp(requested))
 
 
-@lru_cache(maxsize=2**12)
+@cached(maxsize=2**12)
 def clipped_axes(style: Style) -> tuple[bool, bool]:
     """Whether an element with `style` clips its children horizontally and vertically, from its overflow on each axis."""
     layout = style.layout

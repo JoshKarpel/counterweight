@@ -148,7 +148,7 @@ def test_public_utilities_leave_out_imports_and_type_aliases() -> None:
     names = public_utilities(utilities_module).keys()
 
     assert {"pad", "border_heavy", "rose_200"} <= names
-    assert names.isdisjoint({"waxy", "lru_cache", "Style", "Color", "ColorName", "Shade", "Side"})
+    assert names.isdisjoint({"waxy", "cached", "Style", "Color", "ColorName", "Shade", "Side"})
 
 
 def test_utilities_page_covers_every_utility_once() -> None:

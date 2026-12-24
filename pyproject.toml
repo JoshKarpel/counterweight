@@ -221,9 +221,16 @@ ignore = [
 
 allowed-confusables = ["╱"]  # the logo's line, a box-drawing character
 
+[tool.ruff.lint.flake8-tidy-imports.banned-api]
+"functools.lru_cache".msg = "Use counterweight._utils.cached, which registers the cache so the tests can empty it"
+"functools.cache".msg = "Use counterweight._utils.cached, which registers the cache so the tests can empty it"
+
 [tool.ruff.lint.per-file-ignores]
+"src/counterweight/_utils.py" = ["TID251"]  # where `cached` is made
+"{benchmarks,codegen,docs,mkdocs_hooks,tests}/**" = ["TID251"]  # only the library's own caches are registered
 "src/counterweight/examples/**" = [
     "E402",  # each example's scenes, with the imports only they use, come after its code, so a copy can leave them out
+    "TID251",  # an example is copied out of the library, so it can't use what's private to it
     "D415",  # the first line of an example's docstring is its title, which the catalog shows without a period
 ]
 

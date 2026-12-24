@@ -7,14 +7,13 @@ and a component can highlight the same code on every render without lexing it ag
 
 from __future__ import annotations
 
-from functools import lru_cache
-
 from pygments.lexers import get_lexer_by_name
 from pygments.style import Style as PygmentsStyle
 from pygments.styles import get_style_by_name
 from pygments.token import Token
 from pygments.token import _TokenType
 
+from counterweight._utils import cached
 from counterweight.elements import Chunk
 from counterweight.elements import Text
 from counterweight.styles import UNSET
@@ -30,7 +29,7 @@ DEFAULT_CODE_THEME: CodeTheme = "github-dark"
 """The theme code is highlighted in unless it's given another."""
 
 
-@lru_cache(maxsize=2**8)
+@cached(maxsize=2**8)
 def highlight(code: str, language: str, theme: CodeTheme = DEFAULT_CODE_THEME, tab_size: int = 4) -> tuple[Chunk, ...]:
     """
     `code` as chunks styled by the tokens a Pygments lexer finds in it.
@@ -54,7 +53,7 @@ def highlight(code: str, language: str, theme: CodeTheme = DEFAULT_CODE_THEME, t
     )
 
 
-@lru_cache(maxsize=2**6)
+@cached(maxsize=2**6)
 def code_style(theme: CodeTheme = DEFAULT_CODE_THEME) -> Style:
     """The theme's background and its plain text's style, for a `Text` holding chunks from `highlight`."""
     pygments_style = resolve_theme(theme)
@@ -80,13 +79,13 @@ def code_block(
     return Text(content=highlight(code, language, theme, tab_size), style=code_style(theme) | style)
 
 
-@lru_cache(maxsize=2**6)
+@cached(maxsize=2**6)
 def resolve_theme(theme: CodeTheme) -> type[PygmentsStyle]:
     """The Pygments style `theme` names, or `theme` itself if it's already one."""
     return get_style_by_name(theme) if isinstance(theme, str) else theme
 
 
-@lru_cache(maxsize=2**12)
+@cached(maxsize=2**12)
 def cell_style_for_token(pygments_style: type[PygmentsStyle], token: _TokenType) -> CellStyle:
     """
     How `pygments_style` draws `token`, or its nearest ancestor that the style knows,

@@ -11,12 +11,12 @@ import sys
 from collections.abc import Mapping
 from dataclasses import dataclass
 from dataclasses import field
-from functools import lru_cache
 from math import ceil
 from typing import Literal
 from typing import Protocol
 from typing import assert_never
 
+from counterweight._utils import cached
 from counterweight.elements import Rows
 from counterweight.elements import StyledGrapheme
 from counterweight.geometry import Position
@@ -259,7 +259,7 @@ def _round(value: float) -> int:
     return ceil(value - 0.5)
 
 
-@lru_cache(maxsize=2**8)
+@cached(maxsize=2**8)
 def _axis_sources(box: int, picture: int, scaled: int, position: float) -> tuple[int | None, ...]:
     """
     For each pixel along one axis of a box `box` pixels long, the pixel of a picture `picture` pixels long it shows,
@@ -273,7 +273,7 @@ def _axis_sources(box: int, picture: int, scaled: int, position: float) -> tuple
     )
 
 
-@lru_cache(maxsize=2**12)
+@cached(maxsize=2**12)
 def _half_block(top: int | None, bottom: int | None) -> StyledGrapheme:
     """
     The cell that shows a `top` and a `bottom` pixel, each four RGBA bytes read as one native-order integer,
