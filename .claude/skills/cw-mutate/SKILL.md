@@ -171,6 +171,9 @@ Each is equivalent for the reason given; recheck the reason, not just the shape,
   `following`, which none of them equal, and `(None,)` matches its `case (KeyPressed(...), *rest)` no more than `()`
   does, so either way `parse_alt` returns Escape and `end=following`.
 - **The codec names `"UTF-8"` and `"ASCII"`** in `parse_paste`, `UTF8_DECODER` and `parse_text`: codec lookup ignores case.
+- **`input_bytes`' `or b"XXXX"`**: `encode_mouse` returns `None` only for an event the modes don't ask for
+  or a position the legacy encoding can't hold, and `APP_INPUT_MODES` asks for every event in SGR.
+  The fallback narrows the type for the checker.
 - **`read_keys`' `is_final=None`**: `parse_input` and its helpers read `is_final` only for truthiness.
 - **`put_parsed_keys`' `paste_searched=None` or dropped** in its call to `parse_input`: the count only saves work.
   By `parse_input`'s contract the bytes it skips can't hold the paste's end, so searching them again finds the same.
