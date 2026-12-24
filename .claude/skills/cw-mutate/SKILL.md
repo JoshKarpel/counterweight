@@ -281,6 +281,10 @@ Each is equivalent for the reason given; recheck the reason, not just the shape,
 
 - **`is_unchanged`'s `zip(..., strict=True)`** dropped, `False` or `None`: the `len` comparison before it already
   returned `False` for rows of different lengths.
+- **`convert_row`'s `zip(..., strict=True)`** dropped, `False` or `None`: evp gives a row's graphemes, widths and
+  styles one entry per column each.
+- **`Emulator.__init__`'s `colors = ""`, `palette = None` and `lines = None`.** The first snapshot's colors, a tuple,
+  differ from `""` as from `None`, so it replaces all three before anything reads them.
 
 ### Pseudo-terminals
 
