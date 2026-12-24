@@ -55,6 +55,11 @@ and a run that crashed can leave mutants marked "no tests" that never ran.
   counting every mutant it reaches as killed. Compare such values by equality.
 - **The baseline runs each test twice in one process** (the stats pass, then the clean run),
   so state a test leaves in a module or class, like a `ClassVar` list it appends to, has to be reset by the test.
+- **Each test needs the same ID every time one process collects it.** mutmut asks pytest for tests by the IDs
+  an earlier collection recorded, and one that has changed makes pytest run nothing:
+  the clean run stops with `BadTestExecutionCommandsException`, or, in a run that names no mutants,
+  every mutant that test reaches comes back suspicious (mutmut 3.8 called them killed).
+  `tests/test_test_ids.py` checks it, and says which IDs pytest changes.
 - **Code that runs at import never runs under a mutant.** mutmut imports the source in its parent process,
   so a module-level table built by calling a function (`input_parsing`'s `ALT_KEYS` and `SEQUENCE_KEYS`,
   `text_editing`'s `KEY_EDITS`, `markdown`'s `PARSER` built by `markdown_parser`) is built by the unmutated
