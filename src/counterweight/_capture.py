@@ -13,6 +13,7 @@ from dataclasses import dataclass
 from threading import Lock
 from typing import TextIO
 
+from counterweight._output import write_flushed
 from counterweight.controls import PrintStream
 
 
@@ -124,5 +125,4 @@ def stop_capturing(capture: Capture) -> None:
 def release_to_original(captured: CapturedLines) -> None:
     """Releases `captured`, and writes the stream it replaced the text no line has sent."""
     if partial := captured.release():
-        captured.original.write(partial)
-        captured.original.flush()
+        write_flushed(captured.original, partial)
