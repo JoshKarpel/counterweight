@@ -253,6 +253,9 @@ Each is equivalent for the reason given; recheck the reason, not just the shape,
 - **`paint_to_instructions`'s initial `style = ""`.** It differs from every cell's style, as `None` does.
 - **`CellStyle`, `ResolvedCellStyle` and `Region`'s `hash(None)`.** Every instance hashing alike only slows caches;
   equality still decides. Nothing iterates a set of `Region`s, so set order can't show it.
+- **`write_flushed`'s `"strict"`, `XX` wrap or case.** A `TextIOWrapper`'s `errors` is always a string at runtime,
+  so the fallback only narrows its type for the checker.
+- **`is_text_file`'s `case _: return False` dropped**, returning `None`: `write_flushed` reads it only for truthiness.
 - **`diff_paint`'s `zip(..., strict=True)`** dropped, `False` or `None`: the paints are checked to be the same size first.
 - **`paint_element`'s initial `text_clip = None`**: only the rows loop reads it, and `rows` is non-empty only after
   `text_clip` is set to `own_clip`.
