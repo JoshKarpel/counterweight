@@ -1,20 +1,25 @@
 """
 The hooks that keep what a component knows of a file current as the file changes,
-the only hooks that touch the filesystem, and so the only part of `hooks` that imports watchfiles.
+the only hooks that touch the filesystem, and so the only part of `hooks` that imports without-watch.
 """
 
 from __future__ import annotations
 
+from asyncio import Event
+from asyncio import create_task
+from asyncio import timeout
 from collections.abc import Callable
 from contextlib import aclosing
+from contextlib import suppress
 from dataclasses import dataclass
 from datetime import timedelta
 from functools import partial
 from pathlib import Path
 from typing import NoReturn
 
-lazy from watchfiles import awatch
+lazy from without_watch import watch
 
+from counterweight._utils import cancel_tasks
 from counterweight.hooks._hooks import use_effect
 from counterweight.hooks._hooks import use_state
 
@@ -188,7 +193,8 @@ def watched_directories(path: Path) -> frozenset[Path]:
     its own, where an editor renames a new file over it or Kubernetes swaps the symlink a mounted secret reads through,
     and the one it resolves to through symlinks, where the file it links to is edited.
     Each is the nearest directory that exists, so a file whose directory is made later is still noticed.
-    Watching `path` itself would miss all but an edit in place: its watch follows the file it found, not the name.
+    Watching `path` itself would miss a Kubernetes swap, which leaves the symlink at `path` as it was,
+    and couldn't start until there's a file there.
     """
     absolute = path.absolute()
     return frozenset({nearest_directory(absolute.parent), nearest_directory(absolute.resolve().parent)})
@@ -199,6 +205,17 @@ def nearest_directory(path: Path) -> Path:
     return next(directory for directory in (path, *path.parents) if directory.is_dir())
 
 
+def is_off_the_way(path: Path, candidate: Path, is_dir: bool) -> bool:
+    """
+    Whether to leave `candidate` out of the watch for `path`: any directory that isn't on the way to it.
+    `watch` walks whatever isn't left out, so without this, following a file in the home directory
+    would walk and watch everything under it.
+    A directory on the way to `path` is kept, so making one that was missing is a change.
+    """
+    absolute = path.absolute()
+    return is_dir and candidate not in absolute.parents and candidate not in absolute.resolve().parents
+
+
 async def follow[T](
     path: Path,
     read: Callable[[], T],
@@ -206,29 +223,37 @@ async def follow[T](
     reread: timedelta = REREAD_INTERVAL,
 ) -> NoReturn:
     """
-    Passes `on_read` what `read` returns now, and again whenever something changes in the watched directories of `path`,
+    Passes `on_read` what `read` returns once it's watching the directories of `path`,
+    and again whenever something changes in them,
     or `reread` passes without a change, which catches what the filesystem doesn't report,
-    such as a change in the moment before the watch starts, on a network filesystem,
-    or in a directory the app can enter but not list, which it can't watch.
+    such as a change on a network filesystem, or in a directory the app can enter but not list, which it can't watch.
     """
     while True:
         watching = watched_directories(path)
-        # Read right before the watch starts, with nothing awaited in between,
-        # so only another process or thread can change the file between them, for `reread` to catch.
-        on_read(read())
-        async with aclosing(
-            awatch(
-                *watching,
-                watch_filter=None,
-                recursive=False,
-                rust_timeout=reread // timedelta(milliseconds=1),
-                yield_on_timeout=True,
-                # Skips a directory it can't list, or one gone before the watch starts, rather than raising;
-                # the next reread finds the directories again.
-                ignore_permission_denied=True,
-            )
-        ) as changes:
-            async for _ in changes:
-                if watched_directories(path) != watching:
-                    break
+        changed = Event()
+        # A task of its own, so that `reread` passing leaves the watch running, where a timeout around it would end it.
+        watcher = create_task(set_on_changes(changed, path, watching))
+        try:
+            while not watcher.done() and watched_directories(path) == watching:
+                with suppress(TimeoutError):
+                    async with timeout(reread.total_seconds()):
+                        await changed.wait()
+                changed.clear()
                 on_read(read())
+            if watcher.done():
+                watcher.result()
+        finally:
+            await cancel_tasks([watcher])
+
+
+async def set_on_changes(changed: Event, path: Path, directories: frozenset[Path]) -> None:
+    """
+    Sets `changed` once the watch on `directories` starts, and after each change in them that could change `path`.
+    Returns if it can't list one of them, or one is gone, which leaves `path` to be reread until it can.
+    """
+    # Its own prune, since the default leaves out whatever git ignores, which settings and secrets often are.
+    batches = watch(*directories, prune=partial(is_off_the_way, path))
+    with suppress(FileNotFoundError, PermissionError):
+        async with aclosing(batches):
+            async for _ in batches:
+                changed.set()

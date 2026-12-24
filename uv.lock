@@ -13,17 +13,13 @@ without-async = false
 without-cli = false
 without-logging = false
 without-streams = false
+without-subprocess = false
+without-watch = false
 
-[[package]]
-name = "anyio"
-version = "4.16.0"
-source = { registry = "https://pypi.org/simple" }
-dependencies = [
-    { name = "idna" },
-]
-sdist = { url = "https://files.pythonhosted.org/packages/a1/98/7e457a3b014976887a050561955c0b76e1e7e2d6e27b78ecef2ef80518f2/anyio-4.16.0.tar.gz", hash = "sha256:59bb03251907983d1603d27c3087ddb1e93299ea2163adcdba37899a4fb12ffb", size = 310971, upload-time = "2026-11-01T11:20:07.282Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/a9/16/7757fb84c819accc7d7e9af5291b261e4abb8627ee040f99e7d35ef2457a/anyio-4.16.0-py3-none-any.whl", hash = "sha256:c66ae634e0b8228396b801741beb3294326d4b6102f7bba4041c0dfb58c29026", size = 134521, upload-time = "2026-11-01T11:20:05.59Z" },
+[manifest]
+overrides = [
+    { name = "without-cli" },
+    { name = "without-streams", git = "https://github.com/JoshKarpel/without?subdirectory=packages%2Fwithout_streams&branch=main" },
 ]
 
 [[package]]
@@ -223,12 +219,12 @@ dependencies = [
     { name = "more-itertools" },
     { name = "pillow" },
     { name = "pygments" },
-    { name = "watchfiles" },
     { name = "waxy" },
     { name = "wcwidth" },
     { name = "without-cli" },
     { name = "without-logging" },
     { name = "without-streams" },
+    { name = "without-watch" },
 ]
 
 [package.dev-dependencies]
@@ -251,6 +247,7 @@ dev = [
     { name = "pytest-xdist" },
     { name = "ruff" },
     { name = "types-pygments" },
+    { name = "without-watch", extra = ["cli"] },
     { name = "zizmor" },
 ]
 
@@ -262,12 +259,12 @@ requires-dist = [
     { name = "more-itertools", specifier = ">=9.1" },
     { name = "pillow", specifier = ">=13" },
     { name = "pygments", specifier = ">=2.17" },
-    { name = "watchfiles", specifier = ">=0.20" },
     { name = "waxy", specifier = ">=0.7.1" },
     { name = "wcwidth", specifier = ">=0.8" },
     { name = "without-cli", specifier = ">=0.0.10" },
     { name = "without-logging", specifier = ">=0.0.10" },
-    { name = "without-streams", specifier = ">=0.0.10" },
+    { name = "without-streams", git = "https://github.com/JoshKarpel/without?subdirectory=packages%2Fwithout_streams&branch=main" },
+    { name = "without-watch", git = "https://github.com/JoshKarpel/without?subdirectory=packages%2Fwithout_watch&branch=main" },
 ]
 
 [package.metadata.requires-dev]
@@ -290,6 +287,7 @@ dev = [
     { name = "pytest-xdist", specifier = ">=3" },
     { name = "ruff", specifier = ">=0.16.10" },
     { name = "types-pygments", specifier = ">=2.17" },
+    { name = "without-watch", extras = ["cli"], git = "https://github.com/JoshKarpel/without?subdirectory=packages%2Fwithout_watch&branch=main" },
     { name = "zizmor", specifier = ">=1.30.0" },
 ]
 
@@ -1462,31 +1460,6 @@ wheels = [
 ]
 
 [[package]]
-name = "watchfiles"
-version = "1.3.0"
-source = { registry = "https://pypi.org/simple" }
-dependencies = [
-    { name = "anyio" },
-]
-sdist = { url = "https://files.pythonhosted.org/packages/b3/68/e6aa0b77d217b31f8f486ec0cdfe5e00e6e38dc0be657e7d85819b9faf0a/watchfiles-1.3.0.tar.gz", hash = "sha256:99aee4a07847c06820765fd7b1b49ceac4f3f711ccb7d104655a33231de1c207", size = 108119, upload-time = "2026-09-21T09:08:55.664Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/68/fa/c0b840d5d8bafe640925408ce11095948c8945bb61be1e67d0ab629b872a/watchfiles-1.3.0-cp310-abi3-macosx_10_12_x86_64.whl", hash = "sha256:000b9688fc8133037a8b075c8ebf98f32844ff8964dda61e85c1db547dafc441", size = 399703, upload-time = "2026-09-21T09:08:13.518Z" },
-    { url = "https://files.pythonhosted.org/packages/c7/8a/894799b485fe9473ad10422a0d9668e53fb78e3a2b5cc6061159572844ad/watchfiles-1.3.0-cp310-abi3-macosx_11_0_arm64.whl", hash = "sha256:bbc1198edfdc90fda0600f825aa94150f428dfcbf8138746f55998e0e660d64c", size = 397647, upload-time = "2026-09-21T09:08:15.16Z" },
-    { url = "https://files.pythonhosted.org/packages/5a/61/f277cd5ead05f5d37b98b41fbdd0c943ee0c04d49738f62e902cb291cf43/watchfiles-1.3.0-cp310-abi3-manylinux_2_17_aarch64.manylinux2014_aarch64.whl", hash = "sha256:4af9c464d410e8c44b58ddf1cbec7c3a02c1cb2c6c80df9c74659ba2fbda0ab5", size = 454994, upload-time = "2026-09-21T09:08:16.587Z" },
-    { url = "https://files.pythonhosted.org/packages/46/66/ea4c01382975e53b1ac1b0a0ea1b353416b8127fb6e04f5c1c313119aab6/watchfiles-1.3.0-cp310-abi3-manylinux_2_17_armv7l.manylinux2014_armv7l.whl", hash = "sha256:eb94e40b9a0db19636b5e3fed0a9803452ecc7381df13b385272abb779ee83ca", size = 460105, upload-time = "2026-09-21T09:08:17.961Z" },
-    { url = "https://files.pythonhosted.org/packages/31/c3/1a501b597817096c9831c255f6270c124ce0e2faeb74124be24dcc93b86d/watchfiles-1.3.0-cp310-abi3-manylinux_2_17_i686.manylinux2014_i686.whl", hash = "sha256:7398930a2b76b9dc67a4e6b8bfc7baf30946892a86f417a3920c07bdd6febc30", size = 493761, upload-time = "2026-09-21T09:08:19.327Z" },
-    { url = "https://files.pythonhosted.org/packages/5a/16/77352d05e152c7786a016e9f1decdb4507e8aa5bcf3343c72142a0413d14/watchfiles-1.3.0-cp310-abi3-manylinux_2_17_ppc64le.manylinux2014_ppc64le.whl", hash = "sha256:025b108f2d5cc2799cb941f79380df3e8b22bfb589c218e801767fe78d598c95", size = 577500, upload-time = "2026-09-21T09:08:20.723Z" },
-    { url = "https://files.pythonhosted.org/packages/95/fe/81001c55b24466fe9911135e50269fd3a29f43e446627a92adfab54553b6/watchfiles-1.3.0-cp310-abi3-manylinux_2_17_s390x.manylinux2014_s390x.whl", hash = "sha256:be9ef3cd403d756a304a0a08a112163c63da7ec72c8c9d083c98818291ff8f29", size = 469209, upload-time = "2026-09-21T09:08:22.346Z" },
-    { url = "https://files.pythonhosted.org/packages/8a/cf/e3ad894ed5909a7c44b0707e89bc25d19a3d78b3a7aec846119443b6ae56/watchfiles-1.3.0-cp310-abi3-manylinux_2_17_x86_64.manylinux2014_x86_64.whl", hash = "sha256:b5768b49e426fd5b550b012c866db347cdf15c398ef98dc557b6e6b72fa74cd1", size = 458353, upload-time = "2026-09-21T09:08:23.7Z" },
-    { url = "https://files.pythonhosted.org/packages/7f/f5/2f106829e6e2bc91ad74614730f6df484202b9a4d20d927dbf2f08d37d44/watchfiles-1.3.0-cp310-abi3-manylinux_2_31_riscv64.whl", hash = "sha256:d36c72fcdc08f143d87316a4c4c3b064e340da2c7383d39803950740ed418935", size = 468707, upload-time = "2026-09-21T09:08:25.167Z" },
-    { url = "https://files.pythonhosted.org/packages/15/37/2741ab776b978669c1f3bba1e573f1a184f727ab8b4d3a6d9c61090800ed/watchfiles-1.3.0-cp310-abi3-musllinux_1_1_aarch64.whl", hash = "sha256:f0c9865240e065a2247f4b5248528ae3d01e0e8ae071462c250c884dc16e3ee3", size = 632510, upload-time = "2026-09-21T09:08:26.532Z" },
-    { url = "https://files.pythonhosted.org/packages/48/64/db4a4684275fe9b696ee5118c194705c1423b3d42181c3f8ee70194d5c73/watchfiles-1.3.0-cp310-abi3-musllinux_1_1_x86_64.whl", hash = "sha256:380f513d26cc2e598266b88d66456e07d67ef4be8f0f435a1154d9c44b43d509", size = 661723, upload-time = "2026-09-21T09:08:28.004Z" },
-    { url = "https://files.pythonhosted.org/packages/52/80/95ddb24f6a2f595c031c24432ab7b8aa7d6d1ada0c6d63a552166e06e8d1/watchfiles-1.3.0-cp310-abi3-win32.whl", hash = "sha256:509d9f74d2bec5c1f4cd868ddcfe0c9601f7ea53066dfcb19d8ede742c4de661", size = 277761, upload-time = "2026-09-21T09:08:29.335Z" },
-    { url = "https://files.pythonhosted.org/packages/48/a1/1c4a1b3c8030cd03206232612be8a6e8799093490c220b0fcb935d02b75a/watchfiles-1.3.0-cp310-abi3-win_amd64.whl", hash = "sha256:1acabde19b67e673274e89a04d613b7fb1f122e2c4b8ec9a581e59c149264b61", size = 290643, upload-time = "2026-09-21T09:08:30.45Z" },
-    { url = "https://files.pythonhosted.org/packages/82/e0/d2db577c632d26d08078c4390dd870b8555c4e558df25d22270f0166c71f/watchfiles-1.3.0-cp310-abi3-win_arm64.whl", hash = "sha256:d978cc1dd7ba44f5590d7de74f7a9c8be7262d9e469c2c0efb8bbfc2574321dc", size = 285510, upload-time = "2026-09-21T09:08:31.561Z" },
-]
-
-[[package]]
 name = "waxy"
 version = "0.7.1"
 source = { registry = "https://pypi.org/simple" }
@@ -1527,12 +1500,8 @@ wheels = [
 
 [[package]]
 name = "without-async"
-version = "0.0.11"
-source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/b2/d0/1072cd15f4bc65cc477ed84946ad77033a27e0cdf427501ba84781e4c9c3/without_async-0.0.11.tar.gz", hash = "sha256:534a56e8cd09572f9a1e7671489f46a041cf212db4da5a5b442badcfa0ead039", size = 7210, upload-time = "2026-12-12T03:44:34.392Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/17/52/c1c0273f8b73b85bd043e5ed08ee30d77e7c2b06e1a767a314e8cf99519b/without_async-0.0.11-py3-none-any.whl", hash = "sha256:4e5508d4713ee2eeb70356df927a35b5c100d8b75fc56996f0435bde8a98db46", size = 8467, upload-time = "2026-12-12T03:40:42.94Z" },
-]
+version = "0.0.0"
+source = { git = "https://github.com/JoshKarpel/without?subdirectory=packages%2Fwithout_async&branch=main#2bab28c7fd775180c5e3a7880444077bb2a70ca5" }
 
 [[package]]
 name = "without-cli"
@@ -1557,14 +1526,34 @@ wheels = [
 
 [[package]]
 name = "without-streams"
-version = "0.0.11"
-source = { registry = "https://pypi.org/simple" }
+version = "0.0.0"
+source = { git = "https://github.com/JoshKarpel/without?subdirectory=packages%2Fwithout_streams&branch=main#2bab28c7fd775180c5e3a7880444077bb2a70ca5" }
 dependencies = [
     { name = "without-async" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/01/c7/58b3d6b54bcc3c471d450e42098297835d631983f999157eaca5e6df8713/without_streams-0.0.11.tar.gz", hash = "sha256:36c8068ca6980aac09393f8608240b9795fa252ccaddd66b36206a4235623480", size = 14848, upload-time = "2026-12-12T03:44:42.325Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/e9/7c/4b800fd8e5a7ee7f6072896bdfdaf684bacef96c2bed687ebce21278f414/without_streams-0.0.11-py3-none-any.whl", hash = "sha256:9d1ecc662b41476dc25f4b2fd4e1b515fd18d71feb5131dc1d4ead962cfcc469", size = 16108, upload-time = "2026-12-12T03:44:32.046Z" },
+
+[[package]]
+name = "without-subprocess"
+version = "0.0.0"
+source = { git = "https://github.com/JoshKarpel/without?subdirectory=packages%2Fwithout_subprocess&branch=main#2bab28c7fd775180c5e3a7880444077bb2a70ca5" }
+dependencies = [
+    { name = "without-async" },
+]
+
+[[package]]
+name = "without-watch"
+version = "0.0.0"
+source = { git = "https://github.com/JoshKarpel/without?subdirectory=packages%2Fwithout_watch&branch=main#2bab28c7fd775180c5e3a7880444077bb2a70ca5" }
+dependencies = [
+    { name = "pathspec" },
+    { name = "without-async" },
+    { name = "without-streams" },
+]
+
+[package.optional-dependencies]
+cli = [
+    { name = "without-cli" },
+    { name = "without-subprocess" },
 ]
 
 [[package]]

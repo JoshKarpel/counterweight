@@ -16,7 +16,7 @@ import pytest
         "counterweight.painters",
         "counterweight.emulator",
         "evp",
-        "watchfiles",
+        "without_watch",
     ],
 )
 def test_importing_counterweight_leaves_what_only_some_apps_use_unimported(module: str) -> None:

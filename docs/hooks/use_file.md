@@ -68,8 +68,8 @@ For a file whose writers you don't control, use `use_file_bytes`, and decide wha
 
 ## Watching
 
-The hooks watch the file's directory with [watchfiles](https://watchfiles.helpmanual.io/),
-rather than the file itself, which would only see an edit made in place.
+The hooks watch the file's directory with [without-watch](https://www.without.help/without-watch/),
+rather than the file itself, which would miss a file made later, and a symlink on the way to it changing.
 That way they see each of the ways a file changes:
 
 - An edit in place.
@@ -83,6 +83,7 @@ They also read the file again each second nothing changes,
 which catches a change the filesystem doesn't report, such as one on a network filesystem,
 or one in a directory the app can enter but not list, which it can't watch.
 The component re-runs only when what the hook read differs from what it last had.
+They notice a file that git ignores like any other.
 
 `use_file` compares statuses, not contents, so it can miss an edit the filesystem gives no new status.
 Many systems record the times a file changed in coarse steps (a few milliseconds on Linux),
@@ -95,9 +96,14 @@ A file renamed over the old one always gets a new status, since it's a new file.
 Each mounted hook holds its own watch, and none holds the file open.
 On Linux, a watch is an inotify instance, and the kernel limits how many each user can have (128 by default),
 counting every program they run.
-While it waits, each watch also holds one of the threads anyio lends to blocking calls, of which there are 40 by default,
-and past that, watches take turns, so changes show up late.
+Past that, a hook raises an `OSError` from the app.
 Follow a handful of files this way, not one per row of a long list.
+
+Starting a watch lists the file's directory, and so does each file made in it later,
+on a thread of its own but at a cost in CPU time that grows with the number of files there.
+That's a few milliseconds for a hundred files, and tenths of a second for ten thousand,
+so keep a file the app follows out of a directory that holds thousands of others and keeps gaining more.
+The directories inside it aren't listed, so what they hold costs nothing.
 
 ## API
 

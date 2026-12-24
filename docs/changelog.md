@@ -40,7 +40,7 @@
   and a recording ends with an exit of 0 (see [Stopping it](app.md#stopping-it)).
 
 - [#476](https://github.com/JoshKarpel/counterweight/pull/476)
-  Counterweight depends on [`watchfiles`](https://watchfiles.helpmanual.io/), 0.20 or later,
+  Counterweight depends on [`without-watch`](https://www.without.help/without-watch/),
   which only apps that call the file hooks import.
 
 - [#480](https://github.com/JoshKarpel/counterweight/pull/480)
