@@ -45,16 +45,21 @@ and a run that crashed can leave mutants marked "no tests" that never ran.
   `tests/conftest.py`'s `programs_end_with_their_test` kills any such group still running when a test ends,
   and fails the test, so the mutant counts as killed.
 - **Warm caches hide mutants.** Each mutmut worker forks from a parent that has already run every test,
-  so every `lru_cache` is full, and a function that only runs on a cache miss never runs under its mutant:
+  so every cache is full, and a function that only runs on a cache miss never runs under its mutant:
   `paint.justify_line` sits behind `line_cells`, `CellStyle.__post_init__` behind its flyweight.
-  `tests/conftest.py` empties every counterweight `lru_cache` (flyweights included) at the start of each worker.
+  `tests/conftest.py` empties every cache `cached` made (flyweights' included) at the start of each worker.
   It also empties them before every test in mutmut's stats pass, which maps each function to the tests that run it,
   so a function behind a cache is mapped to every test that reaches it, not just the first to miss.
-  A new cache needs nothing extra, but a test that compares a cached object by identity with one built before
+  A new cache needs nothing extra if it's made with `cached`, as ruff checks, but a test that compares a cached object by identity with one built before
   the caches were emptied (`cell is BLANK`, where `Cell` is a flyweight) fails in every mutmut worker,
   counting every mutant it reaches as killed. Compare such values by equality.
 - **The baseline runs each test twice in one process** (the stats pass, then the clean run),
   so state a test leaves in a module or class, like a `ClassVar` list it appends to, has to be reset by the test.
+- **Each test needs the same ID every time one process collects it.** mutmut asks pytest for tests by the IDs
+  an earlier collection recorded, and one that has changed makes pytest run nothing:
+  the clean run stops with `BadTestExecutionCommandsException`, or, in a run that names no mutants,
+  every mutant that test reaches comes back suspicious (mutmut 3.8 called them killed).
+  `tests/test_test_ids.py` checks it, and says which IDs pytest changes.
 - **Code that runs at import never runs under a mutant.** mutmut imports the source in its parent process,
   so a module-level table built by calling a function (`input_parsing`'s `ALT_KEYS` and `SEQUENCE_KEYS`,
   `text_editing`'s `KEY_EDITS`, `markdown`'s `PARSER` built by `markdown_parser`) is built by the unmutated
@@ -166,6 +171,9 @@ Each is equivalent for the reason given; recheck the reason, not just the shape,
   `following`, which none of them equal, and `(None,)` matches its `case (KeyPressed(...), *rest)` no more than `()`
   does, so either way `parse_alt` returns Escape and `end=following`.
 - **The codec names `"UTF-8"` and `"ASCII"`** in `parse_paste`, `UTF8_DECODER` and `parse_text`: codec lookup ignores case.
+- **`input_bytes`' `or b"XXXX"`**: `encode_mouse` returns `None` only for an event the modes don't ask for
+  or a position the legacy encoding can't hold, and `APP_INPUT_MODES` asks for every event in SGR.
+  The fallback narrows the type for the checker.
 - **`read_keys`' `is_final=None`**: `parse_input` and its helpers read `is_final` only for truthiness.
 - **`put_parsed_keys`' `paste_searched=None` or dropped** in its call to `parse_input`: the count only saves work.
   By `parse_input`'s contract the bytes it skips can't hold the paste's end, so searching them again finds the same.
@@ -253,6 +261,9 @@ Each is equivalent for the reason given; recheck the reason, not just the shape,
 - **`paint_to_instructions`'s initial `style = ""`.** It differs from every cell's style, as `None` does.
 - **`CellStyle`, `ResolvedCellStyle` and `Region`'s `hash(None)`.** Every instance hashing alike only slows caches;
   equality still decides. Nothing iterates a set of `Region`s, so set order can't show it.
+- **`write_flushed`'s `"strict"`, `XX` wrap or case.** A `TextIOWrapper`'s `errors` is always a string at runtime,
+  so the fallback only narrows its type for the checker.
+- **`is_text_file`'s `case _: return False` dropped**, returning `None`: `write_flushed` reads it only for truthiness.
 - **`diff_paint`'s `zip(..., strict=True)`** dropped, `False` or `None`: the paints are checked to be the same size first.
 - **`paint_element`'s initial `text_clip = None`**: only the rows loop reads it, and `rows` is non-empty only after
   `text_clip` is set to `own_clip`.
@@ -278,6 +289,10 @@ Each is equivalent for the reason given; recheck the reason, not just the shape,
 
 - **`is_unchanged`'s `zip(..., strict=True)`** dropped, `False` or `None`: the `len` comparison before it already
   returned `False` for rows of different lengths.
+- **`convert_row`'s `zip(..., strict=True)`** dropped, `False` or `None`: evp gives a row's graphemes, widths and
+  styles one entry per column each.
+- **`Emulator.__init__`'s `colors = ""`, `palette = None` and `lines = None`.** The first snapshot's colors, a tuple,
+  differ from `""` as from `None`, so it replaces all three before anything reads them.
 
 ### Pseudo-terminals
 

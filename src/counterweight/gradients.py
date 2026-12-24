@@ -16,7 +16,6 @@ from bisect import bisect_right
 from collections.abc import Callable
 from dataclasses import dataclass
 from dataclasses import field as dataclass_field
-from functools import lru_cache
 from itertools import pairwise
 from math import atan2
 from math import cbrt
@@ -36,6 +35,7 @@ from typing import assert_never
 
 import waxy
 
+from counterweight._utils import cached
 from counterweight.geometry import Region
 from counterweight.styles._styles import Color
 
@@ -752,7 +752,7 @@ class Ramp:
         return total[0], total[1], total[2]
 
 
-@lru_cache(maxsize=2**8)
+@cached(maxsize=2**8)
 def ramp_of(stops: ResolvedStops, repeating: bool, interpolation: Interpolation, hue: HueMethod) -> Ramp:
     """The ramp of a gradient with these `stops`, repeating or not, mixed in `interpolation` with `hue`."""
     coordinates = [to_space(color, interpolation) for color in stops.colors]

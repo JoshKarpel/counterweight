@@ -51,8 +51,9 @@ as soon as it reads the end of its input or fails to write to the terminal.
 A program run in a terminal is usually ended by the `SIGHUP` a hangup sends first,
 but an app whose terminal isn't its process's, such as one of several sharing a process, gets no `SIGHUP`.
 The terminal has gone, so the app hands nothing back to it,
-and what it wrote after the hangup stays in `output_stream`'s buffer,
-so closing the stream raises the `OSError` that flushing it does.
+and nothing the app wrote is left in `output_stream`'s buffer to raise `OSError` when the stream is closed.
+An `output_stream` of a type of your own, rather than a file `open` returns or `sys.stdout`,
+does its own buffering, so closing it can still raise the `OSError`.
 
 ## Sharing a process with other apps
 

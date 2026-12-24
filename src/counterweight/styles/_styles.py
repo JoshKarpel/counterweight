@@ -5,7 +5,6 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from dataclasses import field
 from enum import Enum
-from functools import lru_cache
 from typing import TYPE_CHECKING
 from typing import Literal
 from typing import NamedTuple
@@ -15,6 +14,7 @@ from typing import assert_never
 
 import waxy
 
+from counterweight._utils import cached
 from counterweight._utils import flyweight
 
 if TYPE_CHECKING:
@@ -59,9 +59,7 @@ def or_default[T](value: T | UNSET, default: T) -> T:
     return default if value is UNSET else value
 
 
-# Keep this a functools.lru_cache: it hashes the key once per lookup, in C, where a Python-level cache
-# such as cachetools' LRUCache hashes and compares the key again on every hit, which dominates a cached merge.
-@lru_cache(maxsize=2**16)
+@cached(maxsize=2**16)
 def merge_style_fragments[S: StyleFragment](left: S, right: S) -> S:
     """
     Merge two fragments field by field: `right`'s value wins wherever it isn't `UNSET`,
@@ -104,7 +102,7 @@ class Color(NamedTuple):
         return COLORS_BY_NAME[name]
 
     @classmethod
-    @lru_cache(maxsize=2**14)
+    @cached(maxsize=2**14)
     def from_hex(cls, hex: str) -> Color:
         """
         A color from `#rrggbb` or the CSS shorthand `#rgb`, with or without the `#`.
@@ -568,7 +566,7 @@ def with_colors[C: AnyColor | Gradient](
     )
 
 
-@lru_cache(maxsize=2**12)
+@cached(maxsize=2**12)
 def resolve_cell_style(
     style: CellStyle, defaults: ResolvedCellStyle[AnyColor | Gradient] = CELL_STYLE_DEFAULTS
 ) -> ResolvedCellStyle[AnyColor | Gradient]:

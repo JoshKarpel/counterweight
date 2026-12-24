@@ -1,5 +1,4 @@
 import asyncio
-import gc
 import inspect
 import os
 import pty
@@ -13,20 +12,18 @@ from collections.abc import Callable
 from collections.abc import Iterator
 from contextlib import suppress
 from datetime import timedelta
-from functools import lru_cache
 from pathlib import Path
 from threading import Thread
 
 import pytest
 
+from counterweight._utils import CACHES
 from tests.terminal import Terminal
 
 MUTANT_MEMORY_HEADROOM = 1 << 30
 
 HANG_REPORT_LEAD = 5
 """How many seconds before `faulthandler_timeout` an async test still running reports what it's waiting on."""
-
-LRU_CACHE = type(lru_cache(lambda: None))
 
 GROUP_DRAIN_GRACE = timedelta(seconds=1)
 GROUP_POLL_INTERVAL = timedelta(milliseconds=10)
@@ -171,16 +168,13 @@ def report_hang(signalled: list[tuple[str, int]]) -> None:  # pragma: no cover, 
 
 def clear_memos() -> None:  # pragma: no cover
     """
-    Empties every `lru_cache` in counterweight, including the ones behind `flyweight` classes.
+    Empties every cache in counterweight, including the ones behind `flyweight` classes.
     A mutmut worker forks from mutmut's parent process after it has run every test, so each cache is warm,
     and a mutant of a function that only runs on a cache miss (such as `justify_line`, behind `line_cells`)
     would never run at all; `cold_memos_while_mutmut_maps_tests` empties them for the same reason.
-    mutmut freezes its heap before forking a worker, and `gc.get_objects` skips frozen objects, so this unfreezes first.
     """
-    gc.unfreeze()
-    for candidate in gc.get_objects():
-        if isinstance(candidate, LRU_CACHE) and candidate.__module__.startswith("counterweight"):
-            candidate.cache_clear()
+    for cache in CACHES:
+        cache.cache_clear()
 
 
 def cap_address_space(headroom: int) -> None:  # pragma: no cover

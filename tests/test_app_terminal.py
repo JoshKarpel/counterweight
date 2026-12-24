@@ -5,6 +5,7 @@ from __future__ import annotations
 import io
 import os
 import pty
+import subprocess
 import sys
 import termios
 from asyncio import CancelledError
@@ -17,7 +18,6 @@ from collections.abc import AsyncIterator
 from collections.abc import Callable
 from collections.abc import Iterator
 from contextlib import ExitStack
-from contextlib import suppress
 from dataclasses import dataclass
 from pathlib import Path
 from select import select
@@ -860,9 +860,8 @@ def hanging_up() -> Iterator[HangingUp]:
     # A test that failed before hanging up would otherwise leave the reader blocked, and the process unable to exit.
     hanging.hang_up()
     os.close(stopped)
-    # What the app wrote after the hangup stays in the stream's buffer, which closing it fails to flush.
-    with suppress(OSError):
-        stream.close()
+    # Fails if the app left anything it wrote after the hangup in the stream's buffer.
+    stream.close()
 
 
 @component
@@ -925,6 +924,86 @@ async def test_the_devlog_records_a_hangup_once_however_many_operations_find_it(
     assert [line for line in lines if "hung up" in line.lower()] == ["INFO     counterweight._app Terminal hung up"]
 
 
+@pytest.mark.parametrize(
+    "then_draws", [pytest.param(False, id="found-by-a-read"), pytest.param(True, id="found-by-a-write")]
+)
+async def test_closing_the_output_of_an_app_whose_terminal_hung_up_raises_nothing(
+    hanging_up: HangingUp, then_draws: bool
+) -> None:
+    await wait_for(
+        app(
+            breaks_output(hanging_up.hang_up, then_draws=then_draws),
+            output_stream=hanging_up.stream,
+            input_stream=hanging_up.stream,
+            dimensions=(3, 1),
+        ),
+        TIMEOUT,
+    )
+
+    hanging_up.stream.close()
+
+
+async def test_what_the_caller_writes_after_an_app_whose_terminal_hung_up_returns_still_fails(
+    hanging_up: HangingUp,
+) -> None:
+    await wait_for(
+        app(
+            breaks_output(hanging_up.hang_up, then_draws=False),
+            output_stream=hanging_up.stream,
+            input_stream=hanging_up.stream,
+            dimensions=(3, 1),
+        ),
+        TIMEOUT,
+    )
+    hanging_up.stream.write("the caller's own")
+
+    with pytest.raises(OSError, match="Input/output error"):
+        hanging_up.stream.close()
+
+
+OUTLIVES_ITS_TERMINAL = """
+import asyncio
+
+from counterweight import app
+from counterweight.components import component
+from counterweight.elements import Text
+from counterweight.hooks import use_effect
+
+
+@component
+def root():
+    async def leave_a_line_unfinished():
+        print("unfinished", end="")
+
+    use_effect(leave_a_line_unfinished, deps=())
+    return Text(content="hi")
+
+
+asyncio.run(app(root()))
+"""
+
+
+def test_a_program_that_outlives_its_terminal_exits_normally_once_its_app_returns() -> None:
+    user, program = pty.openpty()
+    # The terminal isn't the new session's controlling terminal, so its hangup sends no `SIGHUP`,
+    # which leaves the program running, as `nohup` would.
+    with subprocess.Popen(
+        [sys.executable, "-c", OUTLIVES_ITS_TERMINAL],
+        stdin=program,
+        stdout=program,
+        stderr=subprocess.PIPE,
+        start_new_session=True,
+    ) as process:
+        os.close(program)
+        written = b""
+        while SYNCHRONIZED_OUTPUT_OFF.encode() not in written:
+            written += os.read(user, 2**10)
+        os.close(user)
+        _, errors = process.communicate(timeout=TIMEOUT)
+
+    assert (process.returncode, errors) == (0, b"")
+
+
 async def test_an_app_whose_terminal_hangs_up_while_it_is_suspended_stops_when_it_resumes(
     hanging_up: HangingUp, replaced_interrupts: list[int]
 ) -> None:
@@ -946,8 +1025,6 @@ async def test_an_app_whose_terminal_hangs_up_while_it_is_suspended_stops_when_i
     assert sys.stdout is stdout
 
 
-# The unfinished line stays in the hung-up terminal's buffer, which the captured stream's flush fails on as it's collected.
-@pytest.mark.filterwarnings("ignore::pytest.PytestUnraisableExceptionWarning")
 async def test_an_app_whose_terminal_hangs_up_returns_though_it_cannot_write_out_an_unfinished_printed_line(
     hanging_up: HangingUp, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -968,8 +1045,6 @@ async def test_an_app_whose_terminal_hangs_up_returns_though_it_cannot_write_out
     )
 
 
-# The unfinished line stays in the hung-up terminal's buffer, which the captured stream's flush fails on as it's collected.
-@pytest.mark.filterwarnings("ignore::pytest.PytestUnraisableExceptionWarning")
 async def test_a_hangup_that_keeps_an_unfinished_line_from_stdout_still_releases_stderr(
     hanging_up: HangingUp, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -1070,6 +1145,7 @@ async def test_an_app_whose_output_hangs_up_stops_and_puts_its_input_terminal_ba
         ),
         TIMEOUT,
     )
+    hanging_up.stream.close()
 
     assert terminal.settings() == before
 
@@ -1091,9 +1167,7 @@ async def test_an_app_that_fails_to_hand_back_its_output_still_hands_back_the_re
             ),
             TIMEOUT,
         )
-    # What the app wrote after the pipe broke stays in the stream's buffer, which closing it fails to flush.
-    with suppress(BrokenPipeError):
-        output.close()
+    output.close()
     raise_signal(SIGINT)
 
     assert terminal.settings() == before
@@ -1123,6 +1197,7 @@ async def test_cancelling_an_app_whose_terminal_hung_up_cancels_the_caller_and_h
     with pytest.raises(CancelledError):
         await running
     raise_signal(SIGINT)
+    hanging_up.stream.close()
     assert replaced_interrupts == [SIGINT]
     assert sys.stdout is stdout
 

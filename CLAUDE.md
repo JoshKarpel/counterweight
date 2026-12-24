@@ -45,7 +45,7 @@ and why the design diverges.
 
 Put a cache where the repeats it serves can be seen.
 
-- **Shared, at the source** (`lru_cache`, `@flyweight`): values keyed by something from a small set
+- **Shared, at the source** (`@cached`, `@flyweight`): values keyed by something from a small set
   that recurs across nodes and frames, such as a grapheme, a style, or a short piece of text.
   However large the app, the keys in use stay few, so a fixed `maxsize` holds them.
 - **Per node, on the consumer** (the shadow node, a `memo` component, or the layout tree's texts and placements):
@@ -55,6 +55,9 @@ Put a cache where the repeats it serves can be seen.
   Kept on the node, the entries are freed when the node is.
 - **Both, layered,** when both kinds of repeat are real: the node's cache in front and the shared one behind,
   so only the node's misses reach it, as `MeasurableText.of` does in front of `styled_cells`.
+
+Make a shared cache in the library with `cached`, from `_utils`, rather than `functools.lru_cache`,
+so the tests can empty it, which ruff checks. The examples keep `functools.cache`, since they're copied out of the library.
 
 Before adding or moving a cache, check its hit rate (`cache_info()`) on a workload whose content is larger than its `maxsize`.
 

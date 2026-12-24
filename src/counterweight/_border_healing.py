@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import logging
-from functools import lru_cache
 
 from more_itertools import flatten
 
@@ -9,6 +8,7 @@ from counterweight._paint import BorderHealingHints
 from counterweight._paint import Cell
 from counterweight._paint import CellMap
 from counterweight._paint import Paint
+from counterweight._utils import cached
 from counterweight.geometry import Position
 from counterweight.styles._styles import JoinedBorderKind
 from counterweight.styles._styles import JoinedBorderParts
@@ -16,7 +16,7 @@ from counterweight.styles._styles import JoinedBorderParts
 logger = logging.getLogger(__name__)
 
 
-@lru_cache(maxsize=2**12)
+@cached(maxsize=2**12)
 def get_replacement_char(
     parts: JoinedBorderParts,
     center: str,
@@ -37,7 +37,7 @@ def get_replacement_char(
     return None
 
 
-@lru_cache(maxsize=2**12)
+@cached(maxsize=2**12)
 def dither(position: Position) -> tuple[Position, Position, Position, Position]:
     return (
         Position(position.x - 1, position.y),  # left

@@ -8,10 +8,32 @@ from asyncio import wait
 from collections.abc import Awaitable
 from collections.abc import Callable
 from collections.abc import Iterable
+from functools import _lru_cache_wrapper
 from functools import lru_cache
 from inspect import isawaitable
 from math import ceil
 from math import floor
+
+CACHES: set[_lru_cache_wrapper[object]] = set()
+"""Every cache `cached` and `flyweight` made, so the tests can empty them all."""
+
+
+def cached[T](maxsize: int) -> Callable[[Callable[..., T]], _lru_cache_wrapper[T]]:
+    """
+    `functools.lru_cache`, which also adds the cache to `CACHES`.
+    A cache made without this stays full when the tests empty the rest,
+    so mutmut never runs a function behind it, and counts that function's mutants as survivors.
+
+    Keep it an `lru_cache`: that hashes the key once per lookup, in C, where a Python-level cache such as cachetools'
+    `LRUCache` hashes and compares the key again on every hit, which dominates a cached `merge_style_fragments`.
+    """
+
+    def decorator(function: Callable[..., T]) -> _lru_cache_wrapper[T]:
+        wrapper = lru_cache(maxsize=maxsize)(function)
+        CACHES.add(wrapper)
+        return wrapper
+
+    return decorator
 
 
 async def drain_queue[T](queue: Queue[T]) -> list[T]:
@@ -26,7 +48,7 @@ async def drain_queue[T](queue: Queue[T]) -> list[T]:
     return items
 
 
-@lru_cache(maxsize=2**10)
+@cached(maxsize=2**10)
 def halve_integer(x: int) -> tuple[int, int]:
     """Halve an integer, accounting for odd integers by making the first "half" larger by one than the second "half"."""
     half = x / 2
@@ -95,7 +117,7 @@ def flyweight[T](maxsize: int = 2**10) -> Callable[[type[T]], type[T]]:
 
         construct: Callable[..., T] = type(cls).__call__
 
-        @lru_cache(maxsize=maxsize)
+        @cached(maxsize=maxsize)
         def canonical(instance: T) -> T:
             return instance
 
@@ -103,7 +125,7 @@ def flyweight[T](maxsize: int = 2**10) -> Callable[[type[T]], type[T]]:
             return canonical(construct(klass, *args, **kwargs))
 
         metaclass = type(
-            f"Flyweight{cls.__name__}Meta", (type(cls),), {"__call__": lru_cache(maxsize=maxsize)(by_arguments)}
+            f"Flyweight{cls.__name__}Meta", (type(cls),), {"__call__": cached(maxsize=maxsize)(by_arguments)}
         )
         interned: type[T] = metaclass(
             cls.__name__,
