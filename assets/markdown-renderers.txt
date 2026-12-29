@@ -1,0 +1,5 @@
+ Plan with the route map (www.example.com).       
+                                                  
+ ▾ python                                         
+  camps = [6050, 6700, 7300, 7750]                
+  climb = camps[-1] - camps[0]                    

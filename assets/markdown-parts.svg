@@ -1,0 +1,173 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="27.50em" height="11.30em">
+ <style>svg {
+  dominant-baseline: hanging;
+  font-size: 1rem;
+}
+</style>
+ <g shape-rendering="crispEdges">
+  <rect x="0.00em" y="0.00em" width="27.50em" height="11.30em" fill="#000000" />
+  <rect x="0.00em" y="0.00em" width="27.50em" height="1.13em" fill="#000000" />
+  <rect x="0.00em" y="1.13em" width="27.50em" height="1.13em" fill="#000000" />
+  <rect x="0.00em" y="2.26em" width="27.50em" height="1.13em" fill="#000000" />
+  <rect x="0.00em" y="3.39em" width="27.50em" height="1.13em" fill="#000000" />
+  <rect x="0.00em" y="4.52em" width="27.50em" height="1.13em" fill="#000000" />
+  <rect x="0.00em" y="5.65em" width="27.50em" height="1.13em" fill="#000000" />
+  <rect x="0.00em" y="6.78em" width="27.50em" height="1.13em" fill="#000000" />
+  <rect x="0.00em" y="7.91em" width="27.50em" height="1.13em" fill="#000000" />
+  <rect x="0.00em" y="9.04em" width="27.50em" height="1.13em" fill="#000000" />
+  <rect x="0.00em" y="10.17em" width="27.50em" height="1.13em" fill="#000000" />
+ </g>
+ <text fill="#ffffff" font-family="monospace">
+  <tspan y="0.00em">
+   <tspan x="0.55em" fill="#34d399">☑</tspan>
+   <tspan x="1.65em" text-decoration="line-through">F</tspan>
+   <tspan x="2.20em" text-decoration="line-through">i</tspan>
+   <tspan x="2.75em" text-decoration="line-through">x</tspan>
+   <tspan x="3.85em" text-decoration="line-through">r</tspan>
+   <tspan x="4.40em" text-decoration="line-through">o</tspan>
+   <tspan x="4.95em" text-decoration="line-through">p</tspan>
+   <tspan x="5.50em" text-decoration="line-through">e</tspan>
+   <tspan x="6.05em" text-decoration="line-through">s</tspan>
+   <tspan x="7.15em" text-decoration="line-through">t</tspan>
+   <tspan x="7.70em" text-decoration="line-through">o</tspan>
+   <tspan x="8.80em" text-decoration="line-through">c</tspan>
+   <tspan x="9.35em" text-decoration="line-through">a</tspan>
+   <tspan x="9.90em" text-decoration="line-through">m</tspan>
+   <tspan x="10.45em" text-decoration="line-through">p</tspan>
+   <tspan x="11.55em" text-decoration="line-through">2</tspan>
+  </tspan>
+  <tspan y="1.13em">
+   <tspan x="0.55em" fill="#94a3b8">☐</tspan>
+   <tspan x="1.65em">C</tspan>
+   <tspan x="2.20em">a</tspan>
+   <tspan x="2.75em">r</tspan>
+   <tspan x="3.30em">r</tspan>
+   <tspan x="3.85em">y</tspan>
+   <tspan x="4.95em">o</tspan>
+   <tspan x="5.50em">x</tspan>
+   <tspan x="6.05em">y</tspan>
+   <tspan x="6.60em">g</tspan>
+   <tspan x="7.15em">e</tspan>
+   <tspan x="7.70em">n</tspan>
+   <tspan x="8.80em">t</tspan>
+   <tspan x="9.35em">o</tspan>
+   <tspan x="10.45em">c</tspan>
+   <tspan x="11.00em">a</tspan>
+   <tspan x="11.55em">m</tspan>
+   <tspan x="12.10em">p</tspan>
+   <tspan x="13.20em">4</tspan>
+  </tspan>
+  <tspan y="2.26em" />
+  <tspan y="3.39em">
+   <tspan x="0.55em" fill="#475569">┌</tspan>
+   <tspan x="1.10em" fill="#475569">─</tspan>
+   <tspan x="1.65em" fill="#475569">─</tspan>
+   <tspan x="2.20em" fill="#475569">─</tspan>
+   <tspan x="2.75em" fill="#475569">─</tspan>
+   <tspan x="3.30em" fill="#475569">─</tspan>
+   <tspan x="3.85em" fill="#475569">─</tspan>
+   <tspan x="4.40em" fill="#475569">┬</tspan>
+   <tspan x="4.95em" fill="#475569">─</tspan>
+   <tspan x="5.50em" fill="#475569">─</tspan>
+   <tspan x="6.05em" fill="#475569">─</tspan>
+   <tspan x="6.60em" fill="#475569">─</tspan>
+   <tspan x="7.15em" fill="#475569">─</tspan>
+   <tspan x="7.70em" fill="#475569">─</tspan>
+   <tspan x="8.25em" fill="#475569">─</tspan>
+   <tspan x="8.80em" fill="#475569">─</tspan>
+   <tspan x="9.35em" fill="#475569">┐</tspan>
+  </tspan>
+  <tspan y="4.52em">
+   <tspan x="0.55em" fill="#475569">│</tspan>
+   <tspan x="1.65em" font-weight="bold">C</tspan>
+   <tspan x="2.20em" font-weight="bold">a</tspan>
+   <tspan x="2.75em" font-weight="bold">m</tspan>
+   <tspan x="3.30em" font-weight="bold">p</tspan>
+   <tspan x="4.40em" fill="#475569">│</tspan>
+   <tspan x="5.50em" font-weight="bold">M</tspan>
+   <tspan x="6.05em" font-weight="bold">e</tspan>
+   <tspan x="6.60em" font-weight="bold">t</tspan>
+   <tspan x="7.15em" font-weight="bold">e</tspan>
+   <tspan x="7.70em" font-weight="bold">r</tspan>
+   <tspan x="8.25em" font-weight="bold">s</tspan>
+   <tspan x="9.35em" fill="#475569">│</tspan>
+  </tspan>
+  <tspan y="5.65em">
+   <tspan x="0.55em" fill="#475569">├</tspan>
+   <tspan x="1.10em" fill="#475569">─</tspan>
+   <tspan x="1.65em" fill="#475569">─</tspan>
+   <tspan x="2.20em" fill="#475569">─</tspan>
+   <tspan x="2.75em" fill="#475569">─</tspan>
+   <tspan x="3.30em" fill="#475569">─</tspan>
+   <tspan x="3.85em" fill="#475569">─</tspan>
+   <tspan x="4.40em" fill="#475569">┼</tspan>
+   <tspan x="4.95em" fill="#475569">─</tspan>
+   <tspan x="5.50em" fill="#475569">─</tspan>
+   <tspan x="6.05em" fill="#475569">─</tspan>
+   <tspan x="6.60em" fill="#475569">─</tspan>
+   <tspan x="7.15em" fill="#475569">─</tspan>
+   <tspan x="7.70em" fill="#475569">─</tspan>
+   <tspan x="8.25em" fill="#475569">─</tspan>
+   <tspan x="8.80em" fill="#475569">─</tspan>
+   <tspan x="9.35em" fill="#475569">┤</tspan>
+  </tspan>
+  <tspan y="6.78em">
+   <tspan x="0.55em" fill="#475569">│</tspan>
+   <tspan x="1.65em">2</tspan>
+   <tspan x="4.40em" fill="#475569">│</tspan>
+   <tspan x="6.60em">6</tspan>
+   <tspan x="7.15em">7</tspan>
+   <tspan x="7.70em">0</tspan>
+   <tspan x="8.25em">0</tspan>
+   <tspan x="9.35em" fill="#475569">│</tspan>
+  </tspan>
+  <tspan y="7.91em">
+   <tspan x="0.55em" fill="#475569">├</tspan>
+   <tspan x="1.10em" fill="#475569">─</tspan>
+   <tspan x="1.65em" fill="#475569">─</tspan>
+   <tspan x="2.20em" fill="#475569">─</tspan>
+   <tspan x="2.75em" fill="#475569">─</tspan>
+   <tspan x="3.30em" fill="#475569">─</tspan>
+   <tspan x="3.85em" fill="#475569">─</tspan>
+   <tspan x="4.40em" fill="#475569">┼</tspan>
+   <tspan x="4.95em" fill="#475569">─</tspan>
+   <tspan x="5.50em" fill="#475569">─</tspan>
+   <tspan x="6.05em" fill="#475569">─</tspan>
+   <tspan x="6.60em" fill="#475569">─</tspan>
+   <tspan x="7.15em" fill="#475569">─</tspan>
+   <tspan x="7.70em" fill="#475569">─</tspan>
+   <tspan x="8.25em" fill="#475569">─</tspan>
+   <tspan x="8.80em" fill="#475569">─</tspan>
+   <tspan x="9.35em" fill="#475569">┤</tspan>
+  </tspan>
+  <tspan y="9.04em">
+   <tspan x="0.55em" fill="#475569">│</tspan>
+   <tspan x="1.65em">4</tspan>
+   <tspan x="4.40em" fill="#475569">│</tspan>
+   <tspan x="6.60em" fill="#f87171">7</tspan>
+   <tspan x="7.15em" fill="#f87171">7</tspan>
+   <tspan x="7.70em" fill="#f87171">5</tspan>
+   <tspan x="8.25em" fill="#f87171">0</tspan>
+   <tspan x="9.35em" fill="#475569">│</tspan>
+  </tspan>
+  <tspan y="10.17em">
+   <tspan x="0.55em" fill="#475569">└</tspan>
+   <tspan x="1.10em" fill="#475569">─</tspan>
+   <tspan x="1.65em" fill="#475569">─</tspan>
+   <tspan x="2.20em" fill="#475569">─</tspan>
+   <tspan x="2.75em" fill="#475569">─</tspan>
+   <tspan x="3.30em" fill="#475569">─</tspan>
+   <tspan x="3.85em" fill="#475569">─</tspan>
+   <tspan x="4.40em" fill="#475569">┴</tspan>
+   <tspan x="4.95em" fill="#475569">─</tspan>
+   <tspan x="5.50em" fill="#475569">─</tspan>
+   <tspan x="6.05em" fill="#475569">─</tspan>
+   <tspan x="6.60em" fill="#475569">─</tspan>
+   <tspan x="7.15em" fill="#475569">─</tspan>
+   <tspan x="7.70em" fill="#475569">─</tspan>
+   <tspan x="8.25em" fill="#475569">─</tspan>
+   <tspan x="8.80em" fill="#475569">─</tspan>
+   <tspan x="9.35em" fill="#475569">┘</tspan>
+  </tspan>
+ </text>
+</svg>
