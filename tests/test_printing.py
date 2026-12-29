@@ -65,6 +65,7 @@ from counterweight.styles.utilities import row
 from counterweight.styles.utilities import size
 from counterweight.styles.utilities import text_wrap_stable
 from tests.terminal import Terminal
+from tests.terminal import written_to
 
 RED = as_solid(resolve_cell_style(CellStyle(foreground=Color.from_name("red"))))
 
@@ -331,7 +332,7 @@ async def test_a_print_to_another_terminal_is_styled_at_its_width(terminal: Term
                 stdout=other,
                 autopilot=[KEY, Quit()],
             )
-            written = os.read(reader, 2**12)
+            written = written_to(program, reader)
     finally:
         os.close(reader)
 
@@ -345,7 +346,6 @@ async def test_a_print_to_another_terminal_is_styled_at_its_width(terminal: Term
 async def test_a_print_to_the_same_terminal_as_the_app_goes_above_the_region(terminal: Terminal) -> None:
     screen, program = pty.openpty()
     set_size(program, 16, 4)
-    os.set_blocking(screen, False)
     try:
         with os.fdopen(program, "w") as output, os.fdopen(os.dup(program), "w") as same:
             await app(
@@ -357,7 +357,7 @@ async def test_a_print_to_the_same_terminal_as_the_app_goes_above_the_region(ter
                 stdout=same,
                 autopilot=[KEY, Quit()],
             )
-            written = os.read(screen, 2**16).decode()
+            written = written_to(program, screen).decode()
     finally:
         os.close(screen)
 

@@ -36,6 +36,7 @@ from counterweight.hooks import use_controls
 from counterweight.hooks import use_effect
 from counterweight.hooks import use_state
 from tests.terminal import Terminal
+from tests.terminal import written_to
 
 KEY = KeyPressed(key="x")
 
@@ -47,10 +48,14 @@ class Screen:
     output: TextIO
     reader: int
 
+    def written(self) -> bytes:
+        """What the app wrote to it."""
+        return written_to(self.output.fileno(), self.reader)
+
     def shown(self) -> list[str]:
         """What a terminal the size of this one holds after what the app wrote to it."""
         with Emulator(16, 4, on_reply=lambda reply: None, scrollback=100) as emulator:
-            emulator.feed(os.read(self.reader, 2**16))
+            emulator.feed(self.written())
             lines = emulator.history() + emulator.snapshot().lines
         return ["".join(cell.grapheme for cell in line).rstrip() for line in lines]
 
@@ -59,7 +64,6 @@ class Screen:
 def screen() -> Iterator[Screen]:
     reader, program = pty.openpty()
     fcntl.ioctl(program, termios.TIOCSWINSZ, struct.pack("HHHH", 4, 16, 0, 0))
-    os.set_blocking(reader, False)
     with os.fdopen(program, "w") as output:
         yield Screen(output=output, reader=reader)
     os.close(reader)
@@ -302,7 +306,7 @@ async def test_controls_other_than_prints_sent_as_the_app_stops_do_nothing(scree
 
     await run(rings(), screen, terminal, [])
 
-    assert b"\a" not in os.read(screen.reader, 2**16)
+    assert b"\a" not in screen.written()
 
 
 async def test_an_app_that_doesnt_capture_output_leaves_the_streams_alone(screen: Screen, terminal: Terminal) -> None:

@@ -1,0 +1,6 @@
+╭──────────────────────────────────╮
+│ settings.toml (e edits it)       │
+│ theme = "dusk"                   │
+│ font_size = 14                   │
+│ autosave = true                  │
+╰──────────────────────────────────╯

@@ -4,7 +4,7 @@ build-backend = "uv_build"
 
 [project]
 name = "counterweight"
-version = "0.2.1"
+version = "0.3.0"
 description = "An experimental TUI framework for Python, inspired by React and Tailwind"
 readme = "README.md"
 license = "MIT"
@@ -36,22 +36,23 @@ dependencies = [
     "waxy>=0.7.1",
     "without-cli>=0.0.10",
     "without-logging>=0.0.10",
-    "without-streams>=0.0.10",
+    "without-streams>=0.0.12",
     "wcwidth>=0.8",
     "markdown-it-py>=4.1",
     "pygments>=2.17",
     "mdit-py-plugins>=0.7",
     "pillow>=13",
     "evp>=0.1.0",
+    "without-watch>=0.0.12",
 ]
 
 [dependency-groups]
 dev = [
+    "without-watch[cli]>=0.0.12",
     "pre-commit>=4.4",
     "pre-commit-hooks>=6.0.0",
     "check-jsonschema>=0.38.0",
     "zizmor>=1.30.0",
-    "watchfiles>=0.19",
     "pytest>=9.0",
     "pytest-cov>=3",
     "pytest-xdist>=3",
@@ -88,6 +89,8 @@ without-async = false  # our own, like the rest of the without-* packages
 without-cli = false
 without-logging = false
 without-streams = false
+without-subprocess = false
+without-watch = false
 
 [tool.pytest.ini_options]
 addopts = ["--strict-markers", "-Werror"]
