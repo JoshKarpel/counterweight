@@ -16,12 +16,6 @@ without-streams = false
 without-subprocess = false
 without-watch = false
 
-[manifest]
-overrides = [
-    { name = "without-cli" },
-    { name = "without-streams", git = "https://github.com/JoshKarpel/without?subdirectory=packages%2Fwithout_streams&branch=main" },
-]
-
 [[package]]
 name = "ast-serialize"
 version = "0.13.1"
@@ -210,7 +204,7 @@ wheels = [
 
 [[package]]
 name = "counterweight"
-version = "0.2.1"
+version = "0.3.0"
 source = { editable = "." }
 dependencies = [
     { name = "evp" },
@@ -263,8 +257,8 @@ requires-dist = [
     { name = "wcwidth", specifier = ">=0.8" },
     { name = "without-cli", specifier = ">=0.0.10" },
     { name = "without-logging", specifier = ">=0.0.10" },
-    { name = "without-streams", git = "https://github.com/JoshKarpel/without?subdirectory=packages%2Fwithout_streams&branch=main" },
-    { name = "without-watch", git = "https://github.com/JoshKarpel/without?subdirectory=packages%2Fwithout_watch&branch=main" },
+    { name = "without-streams", specifier = ">=0.0.12" },
+    { name = "without-watch", specifier = ">=0.0.12" },
 ]
 
 [package.metadata.requires-dev]
@@ -287,7 +281,7 @@ dev = [
     { name = "pytest-xdist", specifier = ">=3" },
     { name = "ruff", specifier = ">=0.16.10" },
     { name = "types-pygments", specifier = ">=2.17" },
-    { name = "without-watch", extras = ["cli"], git = "https://github.com/JoshKarpel/without?subdirectory=packages%2Fwithout_watch&branch=main" },
+    { name = "without-watch", extras = ["cli"], specifier = ">=0.0.12" },
     { name = "zizmor", specifier = ">=1.30.0" },
 ]
 
@@ -1500,54 +1494,70 @@ wheels = [
 
 [[package]]
 name = "without-async"
-version = "0.0.0"
-source = { git = "https://github.com/JoshKarpel/without?subdirectory=packages%2Fwithout_async&branch=main#0faf48770dc7174aab44543f7ec63fed22896048" }
+version = "0.0.12"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/68/69/c74d8eedd04940e9b9905dec25f1dcfd5ff807c3ee9bb05f5a138d1a21fe/without_async-0.0.12.tar.gz", hash = "sha256:a2e21b01f99ed02aa1b62f8f9d19720b49c283a691f44da5973e9312fea0c143", size = 7233, upload-time = "2026-12-29T22:03:33.882Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/61/8f/1a5d802cef0d1cadf5b3e87ce5ff275bbdbf03d32d269f4257a5b30a4cc2/without_async-0.0.12-py3-none-any.whl", hash = "sha256:c6089ccf47058466f8562f3752f6c5a5931966c2bf49b4016552f0fdfe01e128", size = 8466, upload-time = "2026-12-29T22:03:19.886Z" },
+]
 
 [[package]]
 name = "without-cli"
-version = "0.0.11"
+version = "0.0.12"
 source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/82/29/451dc4d33c9fa0a655ec75111e16c73323588d1775a10e2c8b49ccc1b9b7/without_cli-0.0.11.tar.gz", hash = "sha256:994b20a63e7414d9780067d107a4f4f9e714eeee0062974d94663e7f9e528b71", size = 25652, upload-time = "2026-12-12T03:44:34.892Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/74/25/a6eb52ae1d3c7acc5b0fc70f2542ea0b59b901696a8aae8bf4866f2c94f6/without_cli-0.0.12.tar.gz", hash = "sha256:02c74e8a19bb35ff3aff7929a2896b7b0255630d4a288616deace2cf2450c3f4", size = 25989, upload-time = "2026-12-29T22:03:34.401Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/4c/de/57da94a5d7d0dd0bd5cf4923647ce2e3915bfb687cddaa9810587dc24600/without_cli-0.0.11-py3-none-any.whl", hash = "sha256:d347c6de5aa090c1c587fee133f74e962356ea870e5279997401ee3de90d43f6", size = 29764, upload-time = "2026-12-12T03:40:43.662Z" },
+    { url = "https://files.pythonhosted.org/packages/d8/f9/1f635b8688f4e233072dcd86f328d21285957566553d913ea8101516b438/without_cli-0.0.12-py3-none-any.whl", hash = "sha256:b1a7c655a9a7c0ce102c8426abafb657915157a64664077de66b7e2efab241a2", size = 30119, upload-time = "2026-12-29T22:03:20.649Z" },
 ]
 
 [[package]]
 name = "without-logging"
-version = "0.0.11"
+version = "0.0.12"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "without-streams" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/b0/b1/34c1ef4a3674b03316995809af48954d91e042ecef71fa81a7d550210769/without_logging-0.0.11.tar.gz", hash = "sha256:6cb9ad3d111f9253a7f55595352c083501d4b2c76fdcdc9396e5a157ca3b9c1d", size = 13519, upload-time = "2026-12-12T03:44:40.666Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/bf/5d/7905abf58b328fd650e2eec3232e374c8859a6299a7e86e8750459193ddb/without_logging-0.0.12.tar.gz", hash = "sha256:0776d6bb210e76c2c04a203f8721fca2ee6e4f94b09a207cd22c44b723b0d3e5", size = 13299, upload-time = "2026-12-29T22:03:39.886Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/8d/54/84602c7fffb44a6ed658b5f5aed50fcfd5dad526195e390d27a9d97761fc/without_logging-0.0.11-py3-none-any.whl", hash = "sha256:f26a7e99641b35a60913e2685232bdb1274eb23b40fcd3bd7c19d11c09c4a353", size = 16328, upload-time = "2026-12-12T03:40:52.696Z" },
+    { url = "https://files.pythonhosted.org/packages/93/fc/e103e1d96e3a2b987fae58612d9492af54dbe32882e8659ac72e40595160/without_logging-0.0.12-py3-none-any.whl", hash = "sha256:94b59257aa9eca3d8774ec8f76194cde6cebd0b89f5f9e01c1f0713493715514", size = 16122, upload-time = "2026-12-29T22:03:27.736Z" },
 ]
 
 [[package]]
 name = "without-streams"
-version = "0.0.0"
-source = { git = "https://github.com/JoshKarpel/without?subdirectory=packages%2Fwithout_streams&branch=main#0faf48770dc7174aab44543f7ec63fed22896048" }
+version = "0.0.12"
+source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "without-async" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/c4/69/5e40baf98511277190ab74794cd752eb545125e19c6b97eaa52b8728bd24/without_streams-0.0.12.tar.gz", hash = "sha256:28ce5f97337392b760506a3b8b403531a3eee3184271a3410033c939911f185c", size = 17396, upload-time = "2026-12-29T22:03:41.838Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/3e/c7/046e8c277a8923b80db919ddaf009fe0ea920d76fc4ffdbb253be2662cdf/without_streams-0.0.12-py3-none-any.whl", hash = "sha256:ad33ffde3292f8e955190179cacb7c25221c9c71b7504cf93e47687f2571c080", size = 18575, upload-time = "2026-12-29T22:03:30.038Z" },
 ]
 
 [[package]]
 name = "without-subprocess"
-version = "0.0.0"
-source = { git = "https://github.com/JoshKarpel/without?subdirectory=packages%2Fwithout_subprocess&branch=main#0faf48770dc7174aab44543f7ec63fed22896048" }
+version = "0.0.12"
+source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "without-async" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/10/07/0beb2b7fa2ccbf9e03b84d8a91b1d92307d966a68e112ea80ebb2c50c2b8/without_subprocess-0.0.12.tar.gz", hash = "sha256:b2e17edf102c8095337d2c71514d34cac4dc3fed05c6fb21b1c85c93511ab82f", size = 9846, upload-time = "2026-12-29T22:03:42.379Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/05/af/61681fc31eafd249e572c55640fa2ac5a76157fb118177c4b573933645a3/without_subprocess-0.0.12-py3-none-any.whl", hash = "sha256:9bb12d26976a17b775ed72a9112937c5c0c466304a7fd1b6f3374dd07af98cb5", size = 12359, upload-time = "2026-12-29T22:03:30.776Z" },
 ]
 
 [[package]]
 name = "without-watch"
-version = "0.0.0"
-source = { git = "https://github.com/JoshKarpel/without?subdirectory=packages%2Fwithout_watch&branch=main#0faf48770dc7174aab44543f7ec63fed22896048" }
+version = "0.0.12"
+source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "pathspec" },
     { name = "without-async" },
     { name = "without-streams" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/1e/50/c2aba1b80ee89f4ce2e03d72e68efe45028a3e8889b625003366996cc42d/without_watch-0.0.12.tar.gz", hash = "sha256:27a194c5c4c9b1b93d35720c84500ed00ebe37da3f33005f4c3f59e9f96e48f2", size = 35016, upload-time = "2026-12-29T22:03:42.974Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/be/13/a05f146b75b437a9dc14d40c55e5ce74f33682c5b0c12ca3b414010132c2/without_watch-0.0.12-py3-none-any.whl", hash = "sha256:31d7eab310014cfd9ece66064a8b492b91e4ed848ed7ff29e95d7320792c123f", size = 43505, upload-time = "2026-12-29T22:03:31.456Z" },
 ]
 
 [package.optional-dependencies]

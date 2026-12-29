@@ -4,7 +4,7 @@ build-backend = "uv_build"
 
 [project]
 name = "counterweight"
-version = "0.2.1"
+version = "0.3.0"
 description = "An experimental TUI framework for Python, inspired by React and Tailwind"
 readme = "README.md"
 license = "MIT"
@@ -36,19 +36,19 @@ dependencies = [
     "waxy>=0.7.1",
     "without-cli>=0.0.10",
     "without-logging>=0.0.10",
-    "without-streams>=0.0.10",
+    "without-streams>=0.0.12",
     "wcwidth>=0.8",
     "markdown-it-py>=4.1",
     "pygments>=2.17",
     "mdit-py-plugins>=0.7",
     "pillow>=13",
     "evp>=0.1.0",
-    "without-watch",
+    "without-watch>=0.0.12",
 ]
 
 [dependency-groups]
 dev = [
-    "without-watch[cli]",
+    "without-watch[cli]>=0.0.12",
     "pre-commit>=4.4",
     "pre-commit-hooks>=6.0.0",
     "check-jsonschema>=0.38.0",
@@ -81,14 +81,6 @@ Documentation = "https://www.counterweight.dev"
 
 [tool.uv]
 exclude-newer = "7 days"
-# TODO: PyPI has only a placeholder for without-watch, which needs a newer without-streams than PyPI has, too.
-# Once both are released, give each its floor in `dependencies`, and delete these overrides and `tool.uv.sources`.
-# The overrides are here because every version in the without repository is 0.0.0, below our floors.
-override-dependencies = ["without-cli", "without-streams"]
-
-[tool.uv.sources]
-without-streams = { git = "https://github.com/JoshKarpel/without", branch = "main", subdirectory = "packages/without_streams" }
-without-watch = { git = "https://github.com/JoshKarpel/without", branch = "main", subdirectory = "packages/without_watch" }
 
 [tool.uv.exclude-newer-package]
 waxy = false  # our own layout engine, which counterweight tracks closely

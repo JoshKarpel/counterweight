@@ -1,6 +1,14 @@
 # Changelog
 
-## Next
+## `0.3.0`
+
+Released `2026-12-29`
+
+Counterweight `0.3.0` adds hooks that keep a component's view of a file current,
+renderers and parsers of an app's own for Markdown,
+and what an app needs to share a process with others, each on a terminal of its own.
+It also makes an app that is cancelled, or whose terminal hangs up, stop as `Quit` does,
+rather than losing what its effects print as they stop, or running on with no input.
 
 ### Added
 
